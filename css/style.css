@@ -838,3 +838,10 @@ html.locked, html.locked body { overflow: hidden; }
   /* the four category links on the Projects cover stop short of the column */
   body.nav-right .catnav { padding-right: 76px; }
 }
+/* version 49: the menu is the front-most thing on the page (only the intro curtain goes over it). The cookie
+   notice moves up out of its way on phones. */
+.nav, .hero > .nav, .phero > .nav { z-index: 48; }
+@media (max-width: 760px) {
+  .cookie-note { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  body.nav-right .cookie-note { bottom: 16px; right: 80px; }
+}

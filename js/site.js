@@ -456,7 +456,7 @@
       }
       field = new Float32Array(cols * rows);
       // keep the liquid clear of the menu, whether the menu sits along the top or (on a phone) the bottom
-      var navEl = hero.querySelector('.nav .glass'), nr = navEl ? navEl.getBoundingClientRect() : null;
+      var navEl = document.querySelector('.nav .glass'), nr = navEl ? navEl.getBoundingClientRect() : null;
       navY = 0; floorY = 1e9;
       if (nr && nr.width < W * 0.4) { /* a menu standing at the side leaves the liquid the whole cover */ } else if (nr && nr.top - r.top > H / 2) floorY = nr.top - r.top - 10; else if (nr) navY = nr.bottom - r.top + 10;
       topY = navY + S * 0.17;
@@ -768,7 +768,9 @@
       fat = gap / 1.3;
       drops = []; drips = [];
       for (var y = gap / 2; y < H; y += gap) for (var x = gap / 2; x < W; x += gap) {
-        if (d[(Math.round(y * k) * off.width + Math.round(x * k)) * 4 + 3] < 120) continue;
+        // (a spot past the edge of the hidden picture is not ink: reading there used to add a stray row of dots along the bottom on phones)
+        var px3 = Math.round(x * k), py3 = Math.round(y * k);
+        if (px3 >= off.width || py3 >= off.height || !(d[(py3 * off.width + px3) * 4 + 3] >= 120)) continue;
         var an = Math.random() * 6.283, r = Math.sqrt(Math.random()) * H * 0.3, si = 0;
         for (i = 0; i < shapes.length; i++) if (x >= shapes[i].x - 0.5) si = i;
         drops.push({ tx: x, ty: y, hx: mouth + Math.cos(an) * r, hy: H / 2 + Math.sin(an) * r * 0.8, wait: x / W * 0.62 + Math.random() * 0.1, ph: Math.random() * 6.283, ox: 0, oy: 0, vx: 0, vy: 0, si: si, low: y > H / 2 + fs * 0.12 });
@@ -1265,8 +1267,10 @@
     var clock = h('span');
     var tick = function () { clock.textContent = 'current time: ' + new Date().toLocaleTimeString('en-GB'); };
     tick(); setInterval(tick, 1000);
+    // The menu is put on the page itself, not inside the cover: the cover is its own sealed layer, and a menu
+    // inside it ends up underneath every section that comes after.
+    document.body.appendChild(nav());
     var hero = h('header', { class: 'hero' },
-        nav(),
         h('div', { class: 'hero-mid' },
           h('div', { class: 'mark' },
             h('h1', { class: 'sr-only', text: 'Portfolio' }),
