@@ -44,6 +44,7 @@
         nameEarly: true,     // start spelling the name while the ink is still pouring
         liquidOn: true, liquidSize: 1, liquidSpeed: 1, liquidTilt: true,
         introOn: true,
+        chatOn: true, chatHello: '',   // the chat card in Contact, and its opening line (blank uses the built-in one)
         navSide: 'bottom',   // on phones: 'bottom' (along the bottom) or 'right' (standing down the right side)
         song: null, songVolume: 0.8, songBeat: 1
       },

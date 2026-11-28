@@ -1839,6 +1839,119 @@
   /* ---------- contact ---------- */
   // The calling card has two sides. The front is the card itself; "Message me" turns it over to a short
   // form on the back. Whatever is sent lands in the admin's Messages page.
+  // The chat card: a second card in the deck behind the calling card. A small bot answers the usual questions
+  // from what is already on the site (roles, projects, tools, bio, contact details). Anything it cannot
+  // answer, or anyone who asks for a person, is handed over: it takes a name, an email and the message, and
+  // sends them (with the chat so far) to the same inbox as the contact form, and offers the direct links.
+  function chatCard(s, onBack) {
+    var owner = s.name || s.cardName, log = h('div', { class: 'chat-log', role: 'log', 'aria-live': 'polite' });
+    var chips = h('div', { class: 'chat-chips' });
+    var input = h('input', { type: 'text', 'aria-label': 'Your message', placeholder: 'Type a question', autocomplete: 'off', maxlength: '600' });
+    var lines = [], stage = '', lead = {}, started = false;
+    var MAIN = ['What do you do?', 'Show me your work', 'Are you available?', 'How do I reach you?', 'Talk to ' + owner];
+    function count(cat) { return C.projects.filter(function (p) { return p.category === cat && p.published !== false; }).length; }
+    function reach() {
+      var out = [{ label: 'Email', href: 'mailto:' + s.email }];
+      [['Instagram', s.instagram], ['Facebook', s.facebook], ['Linkedin', s.linkedin]].forEach(function (l) { if (l[1]) out.push({ label: l[0], href: l[1] }); });
+      return out;
+    }
+    function bubble(who, text, extra) {
+      var b = h('div', { class: 'chat-b ' + who }, h('span', { text: text }));
+      if (extra && (extra.links || extra.go)) {
+        var row = h('div', { class: 'chat-links' });
+        (extra.links || []).forEach(function (l) { row.append(h('a', { class: 'chat-chip', href: l.href, target: /^http/.test(l.href) ? '_blank' : null, rel: 'noopener', text: l.label })); });
+        if (extra.go) row.append(h('a', { class: 'chat-chip', href: '#' + extra.go[1], text: extra.go[0], onclick: function (e) {
+          var sec = document.getElementById(extra.go[1]);
+          if (sec) { e.preventDefault(); sec.scrollIntoView({ behavior: 'smooth' }); }
+        } }));
+        b.append(row);
+      }
+      log.append(b); log.scrollTop = log.scrollHeight;
+      lines.push((who === 'you' ? 'Visitor: ' : 'Bot: ') + text);
+    }
+    function setChips(list) {
+      chips.replaceChildren.apply(chips, list.map(function (c) { return h('button', { class: 'chat-chip', type: 'button', text: c, onclick: function () { send(c); } }); }));
+    }
+    function bot(text, extra) { // a short pause with three dots first, as if it were typing
+      var dots = h('div', { class: 'chat-b bot typing', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
+      log.append(dots); log.scrollTop = log.scrollHeight;
+      setTimeout(function () { dots.remove(); bubble('bot', text, extra); setChips((extra && extra.chips) || MAIN); log.scrollTop = log.scrollHeight; }, 380 + Math.min(700, text.length * 6));
+    }
+    function handOff() {
+      stage = 'name'; lead = {};
+      bot('Happy to connect you with ' + owner + '. What is your name?', { chips: ['Never mind'] });
+    }
+    function answer(q) {
+      var t = q.toLowerCase();
+      // in the middle of being put through to a person
+      if (stage) {
+        if (/^(never ?mind|cancel|stop|no)\b/.test(t)) { stage = ''; return bot('No problem. Ask me anything else.'); }
+        if (stage === 'name') { lead.name = q; stage = 'email'; return bot('Thanks, ' + q + '. What email should ' + owner + ' reply to?', { chips: ['Never mind'] }); }
+        if (stage === 'email') {
+          if (!/^\S+@\S+\.\S+$/.test(q)) return bot('That does not look like an email address. Could you type it again?', { chips: ['Never mind'] });
+          lead.email = q; stage = 'msg';
+          return bot('Got it. What would you like to say?', { chips: ['Never mind'] });
+        }
+        stage = '';
+        var text = q + '\n\n— sent from the chat —\n' + lines.slice(-14).join('\n');
+        return void Store.addMessage({ name: lead.name, email: lead.email, message: text.slice(0, 3000) }).then(function () {
+          bot('Sent. ' + owner + ' will reply to ' + lead.email + '. You can also reach out directly:', { links: reach() });
+        }, function () {
+          bot("I couldn't send that just now. You can reach " + owner + ' directly instead:', { links: reach() });
+        });
+      }
+      if (/^(hi|hello|hey|yo|hola|ciao|kumusta|good (morning|afternoon|evening))\b/.test(t)) return bot('Hello! I can tell you about ' + owner + "'s work, or put you in touch. What would you like to know?");
+      if (/(talk|speak|chat|connect|message).*(person|human|someone|you|him|her|directly|real)|human|agent|call me/.test(t) || t.indexOf('talk to') === 0) return handOff();
+      if (/hire|availab|rate|price|pricing|cost|budget|quote|book|commission|freelance|how much/.test(t)) return bot('Availability and rates depend on the project, so that is best answered by ' + owner + ' personally. Want me to pass your details on?', { chips: ['Talk to ' + owner, 'Show me your work'] });
+      if (/contact|email|reach|instagram|facebook|linkedin|social|dm\b/.test(t)) return bot('You can reach ' + owner + ' at ' + s.email + (s.handle ? ' or ' + s.handle : '') + '. Or I can pass a message on for you.', { links: reach(), chips: ['Talk to ' + owner, 'Show me your work'] });
+      var CATW = [[/graphic|poster|logo|brand|print/, 0], [/video|reel|edit|motion/, 1], [/ui|ux|interface|app design|web design|figma|prototype/, 2], [/develop|code|coding|website|program|front.?end/, 3]];
+      for (var n = 0; n < CATW.length; n++) if (CATW[n][0].test(t)) {
+        var cat = CATS[CATW[n][1]], cn = count(cat), role = s.roles[CATW[n][1]];
+        return bot('As a ' + role + ', ' + owner + (cn ? ' has ' + cn + ' piece' + (cn === 1 ? '' : 's') + ' in the portfolio.' : ' is adding work to the portfolio soon.'), { go: ['See ' + role + ' work', cat] });
+      }
+      if (/work|project|portfolio|sample|example|case|show/.test(t)) return bot('The portfolio has ' + (CATS.map(function (c, i) { return count(c) ? count(c) + ' in ' + s.roles[i] : ''; }).filter(Boolean).join(', ') || 'new work on the way') + '.', { go: ['Go to projects', 'projects'] });
+      if (/what.*(do|offer)|service|skill|role|speciali/.test(t)) return bot(owner + ' works as a ' + s.roles.slice(0, -1).join(', ') + ' and ' + s.roles[s.roles.length - 1] + '.', { chips: ['Show me your work', 'Are you available?', 'Talk to ' + owner] });
+      if (/tool|software|app|program|use\b/.test(t)) return bot('Day to day: ' + TOOLS.map(function (x) { return x.charAt(0).toUpperCase() + x.slice(1); }).join(', ') + '.');
+      if (/who|about|yourself|background|bio|where|location|based|country/.test(t)) return bot(s.bio, { go: ['Read more', 'about'] });
+      if (/thank|thanks|salamat/.test(t)) return bot('You are welcome. Anything else?');
+      if (/bye|goodbye|see you/.test(t)) return bot('Thanks for stopping by.');
+      bot("I'm not sure about that one. I can pass it to " + owner + ' so you get a proper answer.', { chips: ['Talk to ' + owner, 'What do you do?', 'Show me your work'] });
+    }
+    function send(text) {
+      text = String(text || '').trim();
+      if (!text) return;
+      bubble('you', text);
+      setChips([]);
+      input.value = '';
+      answer(text);
+    }
+    var card = h('form', { class: 'ccard chatc', novalidate: true, onsubmit: function (e) { e.preventDefault(); send(input.value); } },
+      h('div', { class: 'cb-head' },
+        h('span', { class: 'cb-title', text: 'Ask me anything' }),
+        h('button', { class: 'btn ghost chat-back', type: 'button', text: 'Back to card', onclick: onBack })),
+      log, chips,
+      h('div', { class: 'chat-in' }, input, h('button', { class: 'btn', type: 'submit', text: 'Send' })));
+    return { el: card, open: function () {
+      if (!started) { started = true; bot((s.chatHello || '').trim() || 'Hi, I am ' + owner + "'s assistant. Ask me about the work, or I can put you in touch with " + owner + '.'); }
+      setTimeout(function () { if (window.matchMedia('(hover: hover)').matches) input.focus({ preventScroll: true }); }, 500); // on a phone, do not throw the keyboard up unasked
+    } };
+  }
+
+  // A little robot's head, in pixel art like the arrows and the sound button: the chat button.
+  function botIcon() {
+    var rows = ['.....#.....', '.....#.....', '.#########.', '.#.......#.', '##.##.##.##', '##.##.##.##', '.#.......#.', '.#.#####.#.', '.#.......#.', '.#########.'];
+    var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 11 10'); svg.setAttribute('shape-rendering', 'crispEdges'); svg.setAttribute('aria-hidden', 'true');
+    rows.forEach(function (row, y) {
+      for (var x = 0; x < row.length; x++) if (row[x] === '#') {
+        var r = document.createElementNS(NS, 'rect');
+        r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', 1); r.setAttribute('height', 1); r.setAttribute('fill', 'currentColor');
+        svg.appendChild(r);
+      }
+    });
+    return svg;
+  }
+
   function callingCard(s) {
     var note = h('p', { class: 'note', role: 'status' });
     var name = h('input', { type: 'text', name: 'name', autocomplete: 'name', placeholder: 'Juan dela Cruz' });
@@ -1855,7 +1968,7 @@
           h('a', { href: 'mailto:' + s.email, text: s.email }),
           h('a', { text: s.handle }),
           h('span', { class: 'cc-social' }, link('Linkedin', s.linkedin), link('Facebook', s.facebook), link('Instagram', s.instagram))),
-        turnBtn),
+        h('div', { class: 'cc-acts' }, turnBtn, s.chatOn === false ? null : h('button', { class: 'btn ghost cc-turn cc-bot', type: 'button', 'aria-label': 'Chat with my assistant', title: 'Chat', onclick: function () { shuffle(true); } }, botIcon()))),
       h('div', { class: 'cc-bars', 'aria-hidden': 'true' }, [1, 2, 3, 4].map(function (n) { return h('span', { class: 'b' + n }); })));
 
     var back = h('form', { class: 'ccard back', novalidate: true, onsubmit: function (e) {
@@ -1881,10 +1994,82 @@
         h('button', { class: 'btn', type: 'submit', text: 'Send' })));
 
     var flipper = h('div', { class: 'flipper' }, front, back);
-    var wrap = h('div', { class: 'card-wrap' }, h('div', { class: 'floaty' }, flipper));
-    var flipped = false, turning = 0;
+    var flipped = false, turning = 0, chatting = false, wrap, shuffle = function () {};
     back.inert = true;
-
+    if (s.chatOn === false) wrap = h('div', { class: 'card-wrap' }, h('div', { class: 'floaty' }, flipper));
+    else {
+      // The chat card takes the calling card's place. "Chat" plays a little scene from a design tool: a cursor
+      // leaves the button, goes to the corner, pastes a small dashed box there, then takes hold of its
+      // corner and drags it out to full size, and the chat appears inside it.
+      var chat = chatCard(s, function () { shuffle(false); });
+      var slotCard = h('div', { class: 'deck-slot' }, h('div', { class: 'floaty' }, flipper));
+      var slotChat = h('div', { class: 'deck-slot chat-slot under' }, chat.el);
+      var props = [], pasteTimer = 0;
+      slotChat.inert = true;
+      wrap = h('div', { class: 'card-wrap deck' }, slotChat, slotCard);
+      var cursorArt = function () {
+        var rows = ['#......', '##.....', '###....', '####...', '#####..', '######.', '#######', '####...', '#..##..', '...##..', '....##.'];
+        var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('viewBox', '0 0 7 11'); svg.setAttribute('shape-rendering', 'crispEdges'); svg.setAttribute('aria-hidden', 'true');
+        rows.forEach(function (row, y) {
+          for (var x = 0; x < row.length; x++) if (row[x] === '#') {
+            var r = document.createElementNS(NS, 'rect');
+            r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', 1); r.setAttribute('height', 1);
+            svg.appendChild(r);
+          }
+        });
+        return svg;
+      };
+      var tidy = function () { clearTimeout(pasteTimer); props.forEach(function (p) { p.remove(); }); props = []; slotChat.style.opacity = ''; };
+      // Swapping the two cards. A thin pocket (a slot, seen edge-on as a line) opens at the left. The card on
+      // show shrinks back and is posted through it, like a coin into a piggy bank. Then the other card is
+      // pushed back out of the same slot and pops up to full size. The two cards are exactly the same size.
+      shuffle = function (toChat) {
+        if (toChat === chatting || props.length) return;
+        chatting = toChat; turning = Date.now();
+        flipper.style.transition = ''; flipper.style.transform = '';
+        var out = toChat ? slotCard : slotChat, inc = toChat ? slotChat : slotCard;
+        function swap() {
+          out.classList.add('under'); inc.classList.remove('under');
+          out.inert = true; inc.inert = false;
+          wrap.classList.toggle('show-chat', toChat);
+        }
+        function done() {
+          tidy();
+          if (toChat) chat.open(); else turnBtn.focus({ preventScroll: true });
+        }
+        if (!wrap.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { swap(); done(); return; }
+        var W = out.offsetWidth, H = out.offsetHeight, k = 0.58, mid = H / 2;
+        var pocket = h('i', { class: 'pocket', 'aria-hidden': 'true', style: 'top:' + (mid - H * k / 2 - 8) + 'px;height:' + (H * k + 16) + 'px' });
+        props = [pocket];
+        wrap.append(pocket);
+        out.inert = true;
+        pocket.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { duration: 160, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'both' });
+        // Like a coin into a piggy bank: the card stays facing you, shrinks back, and is fed sideways through
+        // the slot. Whatever has passed the line is gone, so it disappears edge first, bit by bit. The cut
+        // is worked out so it always falls exactly on the pocket line while the card moves.
+        var soft = 'cubic-bezier(.4, 0, .2, 1)', through = -(W / 2 + W * k / 2) - 4;
+        var open = 'inset(-40px -40px -40px ' + (W / 2 - W / (2 * k)).toFixed(1) + 'px)';
+        var shut = 'inset(-40px -40px -40px ' + (W / 2 - (W / 2 + through) / k).toFixed(1) + 'px)';
+        var small = 'scale(' + k + ')', gone = 'translateX(' + through.toFixed(1) + 'px) scale(' + k + ')';
+        var go = out.animate([
+          { transform: 'none', clipPath: open, offset: 0, easing: soft },
+          { transform: small, clipPath: open, offset: 0.32, easing: 'cubic-bezier(.45, 0, .75, .5)' },
+          { transform: gone, clipPath: shut, offset: 1 }
+        ], { duration: 620, delay: 90, fill: 'both' });
+        go.onfinish = function () {
+          swap();
+          go.cancel();
+          var come = inc.animate([
+            { transform: gone, clipPath: shut, offset: 0, easing: 'cubic-bezier(.25, .5, .3, 1)' },
+            { transform: small, clipPath: open, offset: 0.62, easing: 'cubic-bezier(.2, 1.4, .35, 1)' },
+            { transform: 'none', clipPath: open, offset: 1 }
+          ], { duration: 620, fill: 'both' });
+          pocket.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(0)' }], { duration: 180, delay: 400, easing: 'ease-in', fill: 'both' });
+          come.onfinish = function () { come.cancel(); done(); };
+        };        pasteTimer = setTimeout(function () { if (props.length) { swap(); done(); } }, 4000); // a safety net if the browser drops an animation
+      };
+    }
     function flip(to) {
       flipped = to;
       turning = Date.now();
@@ -1899,7 +2084,7 @@
     // The front leans toward the pointer, like turning a real card in your hand. The back stays still for typing.
     if (window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) {
       wrap.addEventListener('mousemove', function (e) {
-        if (flipped || Date.now() - turning < 900) return;
+        if (flipped || chatting || Date.now() - turning < 900) return;
         var r = wrap.getBoundingClientRect();
         var x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
         flipper.style.transition = 'transform .12s linear';

@@ -275,7 +275,7 @@
   /* ---------- look & sound ---------- */
   // What each setting is when nothing has been changed. "Reset" puts these back.
   var LOOK = { tubeName: '', showName: true, showTube: true, pourIn: 1.5, pourOut: 1.5, nameIn: 1.5, nameOut: 0.7, nameEarly: true,
-    liquidOn: true, liquidSize: 1, liquidSpeed: 1, liquidTilt: true, introOn: true, navSide: 'bottom', songVolume: 0.8, songBeat: 1 };
+    liquidOn: true, liquidSize: 1, liquidSpeed: 1, liquidTilt: true, introOn: true, chatOn: true, chatHello: '', navSide: 'bottom', songVolume: 0.8, songBeat: 1 };
   function lookView() {
     var s = C.site, get = {};
     function tick(key, label) {
@@ -303,6 +303,9 @@
       h('option', { value: 'right', text: 'Down the right side (one-handed)' }));
     side.value = s.navSide === 'right' ? 'right' : 'bottom';
     get.navSide = function () { return side.value; };
+    var hello = h('input', { type: 'text', placeholder: 'Hi, I am ' + (s.name || s.cardName) + "'s assistant…" });
+    hello.value = s.chatHello || '';
+    get.chatHello = function () { return hello.value.trim(); };
     var name = h('input', { type: 'text', placeholder: s.cardName });
     name.value = s.tubeName || '';
     get.tubeName = function () { return name.value.trim(); };
@@ -362,6 +365,10 @@
       h('h2', { text: 'Menu on phones' }),
       field('Where the menu sits', side),
       h('p', { class: 'note', text: 'Down the right side, the icons stack in a column near the thumb. Computers always keep the menu along the top.' }),
+      h('h2', { text: 'Chat' }),
+      tick('chatOn', 'Show the chat card in Contact'),
+      field('Its opening line (leave blank for the built-in one)', hello),
+      h('p', { class: 'note', text: 'The chat answers from your roles, projects, tools, bio and contact details. When a visitor asks for you, their message arrives under Messages.' }),
       h('h2', { text: 'Intro' }),
       tick('introOn', 'Show the intro word before the site opens'),
       h('h2', { text: 'Song' }),

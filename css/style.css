@@ -845,3 +845,43 @@ html.locked, html.locked body { overflow: hidden; }
   .cookie-note { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
   body.nav-right .cookie-note { bottom: 16px; right: 80px; }
 }
+/* version 50: the chat card, in the same paper, border and hard shadow as the calling card. "Chat" sends the
+   calling card into a pocket at the left and the chat card comes out of it. */
+.cc-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.card-wrap.deck { display: grid; position: relative; }
+.deck-slot { grid-area: 1 / 1; position: relative; z-index: 2; min-width: 0; }
+.deck-slot.under { z-index: 0; opacity: 0; visibility: hidden; pointer-events: none; }
+/* the chat card lies exactly over the calling card's place, so the two are always the same size */
+.deck-slot.chat-slot { position: absolute; inset: 0; }
+.ccard.chatc { display: flex; flex-direction: column; gap: clamp(8px, 1.2vw, 14px); grid-template-columns: none; align-items: stretch; aspect-ratio: auto; animation: none; height: 100%; min-height: 0; overflow: hidden; }
+.chat-back { padding: 5px 12px; font-size: 12px; flex: none; }
+.chat-log { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px; padding: 4px 6px 6px 2px; }
+.chat-b { max-width: 84%; padding: 8px 12px; border: 1px solid #000; font-size: 14px; line-height: 1.38; white-space: pre-line; overflow-wrap: anywhere; animation: swap .35s var(--ease) both; }
+.chat-b.bot { align-self: flex-start; background: #fff; box-shadow: 3px 3px 0 #000; }
+.chat-b.you { align-self: flex-end; background: #000; color: #fff; }
+.chat-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chat-chips { display: flex; flex-wrap: nowrap; gap: 6px; min-height: 28px; overflow-x: auto; scrollbar-width: none; flex: none; }
+.chat-chips::-webkit-scrollbar { display: none; }
+.chat-chips .chat-chip { flex: none; white-space: nowrap; }
+.chat-chip { border: 1px solid #000; background: #fff; color: #000; padding: 5px 10px; font: inherit; font-size: 12px; line-height: 1.2; cursor: pointer; text-decoration: none; transition: background .15s, color .15s; }
+.chat-chip:hover, .chat-chip:focus-visible { background: #000; color: #fff; }
+.chat-in { display: flex; gap: 8px; }
+.chat-in input { flex: 1; min-width: 0; border: 1px solid #000; background: #fff; padding: 8px 10px; font: inherit; font-size: 14px; border-radius: 0; }
+.chat-in .btn { padding: 7px 18px; font-size: 14px; }
+/* the three dots while it "types": little squares, in keeping with the pixel arrows */
+.chat-b.typing { display: flex; gap: 4px; padding: 11px 12px; }
+.chat-b.typing i { width: 5px; height: 5px; background: #000; animation: chat-dot .9s steps(2, jump-none) infinite; }
+.chat-b.typing i:nth-child(2) { animation-delay: .15s; }
+.chat-b.typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes chat-dot { 50% { opacity: .15; transform: translateY(-3px); } }
+@media (max-width: 560px) {
+  .chat-in input { font-size: 16px; } /* smaller than this and iPhones zoom the page when you tap to type */
+}
+@media (prefers-reduced-motion: reduce) { .chat-b, .chat-b.typing i { animation: none; } }
+/* the pocket the cards go into and come out of: a slot seen edge-on, so just a line with a little depth */
+.pocket { position: absolute; left: -3px; width: 5px; z-index: 6; background: #000; border-radius: 3px; box-shadow: 3px 0 0 rgba(0, 0, 0, .12); transform-origin: 50% 50%; pointer-events: none; }
+.card-wrap.deck { perspective: 1400px; }
+/* the chat button is a pixel robot rather than a word */
+.cc-acts { align-items: stretch; }
+.cc-turn.cc-bot { padding: 5px 12px; display: grid; place-items: center; }
+.cc-bot svg { display: block; width: clamp(20px, 2vw, 26px); height: auto; }
