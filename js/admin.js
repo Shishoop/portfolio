@@ -58,9 +58,9 @@
   }
 
   /* ---------- shell ---------- */
-  var VIEWS = [['projects', 'Projects'], ['texts', 'Site texts'], ['contact', 'Contact info'], ['messages', 'Messages'], ['backup', 'Backup']];
+  var VIEWS = [['projects', 'Projects'], ['texts', 'Site texts'], ['look', 'Look & sound'], ['contact', 'Contact info'], ['messages', 'Messages'], ['backup', 'Backup']];
   function render() {
-    var body = ({ projects: projectsView, texts: textsView, contact: contactView, messages: messagesView, backup: backupView })[view]();
+    var body = ({ projects: projectsView, texts: textsView, look: lookView, contact: contactView, messages: messagesView, backup: backupView })[view]();
     app.replaceChildren(
       h('header', { class: 'top' },
         h('a', { class: 'brand', href: 'index.html' }, h('img', { src: 'assets/flower.png', alt: '' }), 'Admin'),
@@ -270,6 +270,112 @@
       ['email', 'Email', 'email'], ['handle', 'Handle'],
       ['linkedin', 'Linkedin link', 'url'], ['facebook', 'Facebook link', 'url'], ['instagram', 'Instagram link', 'url']
     ]);
+  }
+
+  /* ---------- look & sound ---------- */
+  // What each setting is when nothing has been changed. "Reset" puts these back.
+  var LOOK = { tubeName: '', showName: true, showTube: true, pourIn: 1.5, pourOut: 1.5, nameIn: 1.5, nameOut: 0.7, nameEarly: true,
+    liquidOn: true, liquidSize: 1, liquidSpeed: 1, liquidTilt: true, introOn: true, navSide: 'bottom', songVolume: 0.8, songBeat: 1 };
+  function lookView() {
+    var s = C.site, get = {};
+    function tick(key, label) {
+      var el = h('input', { type: 'checkbox' });
+      el.checked = s[key] !== false;
+      get[key] = function () { return el.checked; };
+      return h('label', { class: 'check' }, el, label);
+    }
+    function secs(key, label) {
+      var el = h('input', { type: 'number', min: '0.2', max: '8', step: '0.1' });
+      el.value = s[key];
+      get[key] = function () { var v = parseFloat(el.value); return v >= 0.2 && v <= 8 ? Math.round(v * 100) / 100 : LOOK[key]; };
+      return h('label', { class: 'field secs' }, label, h('span', { class: 'unit' }, el, 'seconds'));
+    }
+    function slide(key, label, lo, hi, words) {
+      var el = h('input', { type: 'range', min: String(lo * 100), max: String(hi * 100), step: '5' }), out = h('output');
+      el.value = Math.round((typeof s[key] === 'number' ? s[key] : LOOK[key]) * 100);
+      function show() { out.textContent = el.value + '%' + (words ? ' ' + words(el.value / 100) : ''); }
+      el.addEventListener('input', show); show();
+      get[key] = function () { return el.value / 100; };
+      return h('label', { class: 'field slide' }, label, h('span', { class: 'unit' }, el, out));
+    }
+    var side = h('select', null,
+      h('option', { value: 'bottom', text: 'Along the bottom' }),
+      h('option', { value: 'right', text: 'Down the right side (one-handed)' }));
+    side.value = s.navSide === 'right' ? 'right' : 'bottom';
+    get.navSide = function () { return side.value; };
+    var name = h('input', { type: 'text', placeholder: s.cardName });
+    name.value = s.tubeName || '';
+    get.tubeName = function () { return name.value.trim(); };
+
+    // the song
+    var songBox = h('div', { class: 'song-edit' });
+    function drawSong() {
+      var note = h('p', { class: 'note', role: 'status' });
+      var file = h('input', { type: 'file', accept: 'audio/*,video/mp4,.mp3,.m4a,.mp4,.wav,.ogg', class: 'sr-only', onchange: function () {
+        var f = file.files[0];
+        if (!f) return;
+        if (!/^(audio\/|video\/mp4)/.test(f.type) && !/\.(mp3|m4a|mp4|wav|ogg|aac)$/i.test(f.name)) { note.className = 'note err'; note.textContent = 'Use a song file: MP4, M4A, MP3, WAV or OGG.'; return; }
+        if (f.size > 60000000) { note.className = 'note err'; note.textContent = 'That file is over 60 MB. Use a shorter clip or a smaller file.'; return; }
+        note.className = 'note'; note.textContent = 'Uploading… 0%';
+        var old = s.song;
+        Store.putSong(f, function (done) { note.textContent = 'Uploading… ' + Math.round(done * 100) + '%'; }).then(function (song) {
+          s.song = song;
+          return persist('Song saved').then(function () { if (old) Store.deleteSong(old); });
+        }).then(drawSong, function () { note.className = 'note err'; note.textContent = "Couldn't upload that song. Check your connection and try again."; });
+      } });
+      var player = null;
+      if (s.song) {
+        player = h('audio', { controls: true, preload: 'none' });
+        Store.songUrl(s.song).then(function (u) { if (u) player.src = u; });
+      }
+      songBox.replaceChildren.apply(songBox, [
+        s.song ? h('p', { class: 'song-name' }, h('b', { text: s.song.name }), ' ', h('span', { class: 'note', text: '(' + (s.song.size / 1000000).toFixed(1) + ' MB)' })) : h('p', { class: 'note', text: 'No song yet. Without one, the sound button is not shown on the site.' }),
+        player,
+        h('div', { class: 'actions left' },
+          h('label', { class: 'btn ghost' }, file, s.song ? 'Replace song' : 'Upload song'),
+          s.song ? h('button', { type: 'button', class: 'linkish', text: 'Remove song', onclick: function () {
+            var old = s.song; s.song = null;
+            persist('Song removed').then(function () { Store.deleteSong(old); drawSong(); });
+          } }) : null),
+        note].filter(Boolean));
+    }
+    drawSong();
+
+    var form = h('form', { class: 'form wide look', onsubmit: function (e) {
+      e.preventDefault();
+      for (var k in get) s[k] = get[k]();
+      persist();
+    } },
+      h('h2', { text: 'Name at the top left' }),
+      field('Name written in liquid (leave blank to use the calling card name)', name),
+      tick('showName', 'Write the name in liquid when a visitor scrolls down'),
+      tick('showTube', 'Show the glass tube round it'),
+      h('h2', { text: 'Timings' }),
+      h('div', { class: 'pair' }, secs('pourIn', 'Ink pouring into the name'), secs('pourOut', 'Ink pouring back to the cover')),
+      h('div', { class: 'pair' }, secs('nameIn', 'Name forming'), secs('nameOut', 'Name melting away')),
+      tick('nameEarly', 'Start spelling the name while the ink is still pouring'),
+      h('h2', { text: 'Cover liquid' }),
+      tick('liquidOn', 'Show the black liquid on the cover'),
+      slide('liquidSize', 'Size', 0.5, 1.5),
+      slide('liquidSpeed', 'How lively it is', 0.4, 2, function (v) { return v < 0.8 ? '(calm)' : v > 1.3 ? '(restless)' : ''; }),
+      tick('liquidTilt', 'On phones, let it follow the way the phone is tilted'),
+      h('h2', { text: 'Menu on phones' }),
+      field('Where the menu sits', side),
+      h('p', { class: 'note', text: 'Down the right side, the icons stack in a column near the thumb. Computers always keep the menu along the top.' }),
+      h('h2', { text: 'Intro' }),
+      tick('introOn', 'Show the intro word before the site opens'),
+      h('h2', { text: 'Song' }),
+      h('p', { class: 'note', text: 'Upload a song and a sound button appears on the site. Visitors tap it to play or mute, and the cover liquid beats in time with it. Browsers do not allow sound before a tap, so it always starts muted.' }),
+      songBox,
+      slide('songVolume', 'Volume', 0.1, 1),
+      slide('songBeat', 'How hard the liquid beats to it', 0, 2),
+      h('div', { class: 'actions' },
+        h('button', { class: 'linkish', type: 'button', text: 'Reset look and timings', onclick: function () {
+          for (var k in LOOK) s[k] = LOOK[k];
+          persist('Reset').then(render);
+        } }),
+        h('button', { class: 'btn', type: 'submit', text: 'Save' })));
+    return h('div', null, h('h1', { text: 'Look & sound' }), form);
   }
 
   /* ---------- messages ---------- */

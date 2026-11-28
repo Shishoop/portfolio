@@ -89,3 +89,15 @@ label.btn { cursor: pointer; }
 .color-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .field .color-row input[type="color"] { width: 58px; height: 38px; padding: 2px; cursor: pointer; flex: none; }
 .field .color-row .check input { width: 18px; height: 18px; padding: 0; }
+/* Look & sound */
+.look h2:first-child { margin-top: 0; }
+.look .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.look .unit { display: flex; align-items: center; gap: 10px; font-size: 14px; color: #666; }
+.look .secs input { width: 96px; }
+.look .slide input[type="range"] { flex: 1; min-width: 0; accent-color: #000; padding: 0; border: 0; height: 28px; background: none; }
+.look .slide output { min-width: 110px; }
+.song-edit { display: grid; gap: 10px; }
+.song-edit audio { width: 100%; max-width: 420px; }
+.song-edit .song-name { margin: 0; font-size: 15px; }
+.song-edit .linkish { margin-left: 0; }
+@media (max-width: 560px) { .look .pair { grid-template-columns: 1fr; } }

@@ -35,7 +35,17 @@
         email: 'narcisolontoc@gmail.com',
         handle: '@narsheessho',
         linkedin: '', facebook: '', instagram: '',
-        copyright: 'narciso lontoc 2026©'
+        copyright: 'narciso lontoc 2026©',
+        // Look and sound (Admin > Look & sound). Times are in seconds.
+        tubeName: '',        // the name written in liquid at the top left; blank uses the calling card name
+        showName: true,      // write the name in liquid when the visitor scrolls down
+        showTube: true,      // draw the glass tube round it
+        pourIn: 1.5, pourOut: 1.5, nameIn: 1.5, nameOut: 0.7,
+        nameEarly: true,     // start spelling the name while the ink is still pouring
+        liquidOn: true, liquidSize: 1, liquidSpeed: 1, liquidTilt: true,
+        introOn: true,
+        navSide: 'bottom',   // on phones: 'bottom' (along the bottom) or 'right' (standing down the right side)
+        song: null, songVolume: 0.8, songBeat: 1
       },
       projects: projects
     };
@@ -72,7 +82,7 @@
 
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
-  var urlCache = {};
+  var urlCache = {}, songCache = {};
   function url(ref) {
     if (!ref) return Promise.resolve('');
     if (ref.indexOf('idb:') !== 0) return Promise.resolve(ref);
@@ -155,6 +165,17 @@
     deleteImage: function (ref) {
       if (!ref || ref.indexOf('idb:') !== 0) return Promise.resolve();
       return run('images', 'readwrite', function (s) { return s.delete(ref.slice(4)); });
+    },
+
+    // A song is kept whole in this browser's database.
+    putSong: function (file) {
+      var key = uid();
+      return run('images', 'readwrite', function (s) { return s.put(file, key); }).then(function () {
+        return { parts: ['idb:' + key], type: file.type || 'audio/mp4', name: file.name || 'song', size: file.size };
+      });
+    },
+    deleteSong: function (song) {
+      return Promise.all(((song && song.parts) || []).map(function (ref) { return Local.deleteImage(ref); }));
     },
 
     messages: function () { return kvGet('messages').then(function (m) { return m || []; }); },
@@ -281,6 +302,26 @@
       if (!uploaded(ref)) return Promise.resolve();
       return api('/api/upload?url=' + encodeURIComponent(ref), { method: 'DELETE' }).catch(function () {});
     },
+    // A song is too big to send in one go, so it is cut into pieces of 4 MB, sent one after another, and
+    // joined again in the visitor's browser when it is played.
+    putSong: function (file, progress) {
+      var PIECE = 4000000, parts = [], count = Math.ceil(file.size / PIECE);
+      function next(i) {
+        if (i >= count) return Promise.resolve({ parts: parts, type: file.type || 'audio/mp4', name: file.name || 'song', size: file.size });
+        if (progress) progress(i / count);
+        return api('/api/upload?song=1', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file.slice(i * PIECE, (i + 1) * PIECE) })
+          .then(function (j) { parts.push(j.url); return next(i + 1); });
+      }
+      return next(0).catch(function (e) {
+        parts.forEach(function (u) { api('/api/upload?url=' + encodeURIComponent(u), { method: 'DELETE' }).catch(function () {}); });
+        throw e;
+      });
+    },
+    deleteSong: function (song) {
+      return Promise.all(((song && song.parts) || []).map(function (u) {
+        return api('/api/upload?url=' + encodeURIComponent(u), { method: 'DELETE' }).catch(function () {});
+      }));
+    },
     messages: function () { return api('/api/messages').then(function (j) { return j.messages; }); },
     addMessage: function (msg) {
       return api('/api/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(msg) });
@@ -311,9 +352,24 @@
     remote: function () { return isRemote; },
     ready: function () { return mode; },
     signedIn: function () { return isRemote ? tokenValid() : Local.signedIn(); },
-    signOut: function () { sessionStorage.removeItem(TOKEN); Local.signOut(); }
+    signOut: function () { sessionStorage.removeItem(TOKEN); Local.signOut(); },
+    // The address of a saved song, ready to play: its pieces are fetched and joined into one file.
+    songUrl: function (song) {
+      if (!song || !song.parts || !song.parts.length) return Promise.resolve('');
+      var id = song.parts[0];
+      if (songCache[id]) return Promise.resolve(songCache[id]);
+      return Promise.all(song.parts.map(function (ref) {
+        if (ref.indexOf('idb:') === 0) return run('images', 'readonly', function (s) { return s.get(ref.slice(4)); });
+        return fetch(ref).then(function (r) { if (!r.ok) throw new Error('song'); return r.blob(); })
+          .catch(function () { return fetch('/api/upload?song=' + encodeURIComponent(ref)).then(function (r) { if (!r.ok) throw new Error('song'); return r.blob(); }); });
+      })).then(function (blobs) {
+        if (blobs.some(function (b) { return !b; })) return '';
+        songCache[id] = URL.createObjectURL(new Blob(blobs, { type: song.type || 'audio/mp4' }));
+        return songCache[id];
+      });
+    }
   };
-  ['load', 'save', 'putImage', 'deleteImage', 'messages', 'addMessage', 'deleteMessage', 'hasPassword', 'setPassword', 'signIn', 'exportAll', 'importAll'].forEach(function (name) {
+  ['load', 'save', 'putImage', 'deleteImage', 'putSong', 'deleteSong', 'messages', 'addMessage', 'deleteMessage', 'hasPassword', 'setPassword', 'signIn', 'exportAll', 'importAll'].forEach(function (name) {
     Store[name] = function () {
       var args = arguments;
       return mode.then(function (remote) { return (remote ? Remote : Local)[name].apply(null, args); });

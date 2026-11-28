@@ -64,6 +64,7 @@
   function there(id) { return (page === 'home' ? '' : 'index.html') + '#' + id; }
 
   function nav() {
+    document.body.classList.toggle('nav-right', C.site.navSide === 'right'); // Admin > Look & sound: on phones, the menu down the right side
     // The whole portfolio is one page: cover, about, projects, contact, in that order. The menu does not
     // load anything; it glides to the section. From another page (privacy) it goes to that section of home.
     var items = [['about', there('about')], ['projects', there('projects')], ['contact', there('contact')]];
@@ -134,11 +135,19 @@
     // mid-way without a jump, and the back edge trails the front one (that is the stretch).
     var cur = null, tgt = null, vl = 0, vr = 0, raf = 0, last = 0, busy = false;
 
+    // With the menu standing down the right side of a phone, the drop runs up and down instead of along:
+    // "l" and "r" are then its top and bottom edges.
+    function upright() { return phone.matches && document.body.classList.contains('nav-right'); }
     function box(a) {
       var g = glass.getBoundingClientRect(), r = a.getBoundingClientRect(), pad = phone.matches ? 2 : r.height * 0.6;
+      if (upright()) return { l: r.top - g.top - pad, r: g.bottom - r.bottom - pad };
       return { l: r.left - g.left - pad, r: g.right - r.right - pad };
     }
-    function paint() { drop.style.left = cur.l.toFixed(2) + 'px'; drop.style.right = cur.r.toFixed(2) + 'px'; }
+    function edges(el, a, b) {
+      var up = upright();
+      el.style.left = up ? '' : a; el.style.right = up ? '' : b; el.style.top = up ? a : ''; el.style.bottom = up ? b : '';
+    }
+    function paint() { edges(drop, cur.l.toFixed(2) + 'px', cur.r.toFixed(2) + 'px'); }
     function spring(x, v, to, w, dt) { // critically damped: no overshoot, no wobble
       var acc = w * w * (to - x) - 2 * w * v;
       v += acc * dt;
@@ -162,7 +171,7 @@
     }
     // one droplet breaks off the back of the drop and catches up; never more than one at a time
     function droplet(fromMid, toMid) {
-      if (busy || Math.abs(toMid - fromMid) < 30 || window.matchMedia('(pointer: coarse)').matches) return;
+      if (busy || upright() || Math.abs(toMid - fromMid) < 30 || window.matchMedia('(pointer: coarse)').matches) return;
       busy = true;
       var size = glass.clientHeight * 0.34;
       var bead = h('i', { class: 'bead', style: 'width:' + size + 'px;height:' + size + 'px;margin:' + (-size / 2) + 'px 0 0 ' + (-size / 2) + 'px;left:' + fromMid + 'px' });
@@ -173,7 +182,8 @@
       setTimeout(end, 1200);
     }
     function ripple() {
-      var ring = h('i', { class: 'ring', style: 'left:' + cur.l + 'px;right:' + cur.r + 'px' });
+      var ring = h('i', { class: 'ring' });
+      edges(ring, cur.l + 'px', cur.r + 'px');
       wrap.parentNode.insertBefore(ring, wrap.nextSibling);
       ring.animate([{ transform: 'scale(1)', opacity: 0.55 }, { transform: 'scale(1.18, 1.35)', opacity: 0 }],
         { duration: 700, easing: 'cubic-bezier(.2, .6, .3, 1)', fill: 'both' }).onfinish = function () { ring.remove(); };
@@ -357,21 +367,84 @@
   // it "beats", throwing out a ring of spikes the way real ferrofluid does near a magnet. It wanders on its
   // own, and while the mouse is over the cover it is drawn to the pointer. A click or tap on the cover
   // parks it in the middle, where it stays (still churning) until the next click sets it loose again.
-  function ferro(hero) {
-    var canvas = h('canvas', { class: 'ferro', 'aria-hidden': 'true' }), ctx = canvas.getContext('2d');
+  function ferro(hero, opt) {
+    opt = opt || {};
+    var bigness = opt.size || 1, pace60 = (opt.speed || 1) / 60, song = null, stretch = 0, axis = 0; // set from Admin > Look & sound
+    var canvas = h('canvas', { class: 'ferro', 'aria-hidden': 'true' }), ctx = null;
     var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var W = 0, H = 0, S = 0, dpr = 1, G = 8, cols = 0, rows = 0, field = null, balls = [], raf = 0, born = 0, seen = true, topY = 0, navY = 0;
     var mid = { x: 0, y: 0, vx: 0, vy: 0 }, ptr = { x: 0, y: 0, on: false }, parked = false, floorY = 1e9, beat = 0, nextBeat = 0, lastT = 0, sim = 0, acc = 0, prev = 0, ink = 1, inkTo = 1, anchor = null, blank = false;
-    var lite = false, img = null, px = null, box = null;
+    var lite = window.matchMedia('(pointer: coarse)').matches, img = null, px = null, box = null;
+    // On a phone the liquid is drawn by the graphics chip itself. A tiny program runs for every pixel of the
+    // screen and asks "is this point inside the liquid?", so the edge is razor sharp at the phone's full
+    // resolution and costs the processor almost nothing. If a phone cannot do that, it falls back to a small
+    // stretched picture (drawLite), which is cheap but soft-edged. Computers trace the outline (draw).
+    var gl = null, glu = null, glBuf = new Float32Array(26 * 3);
+    function glSetup() {
+      function shader(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; }
+      var vs = shader(gl.VERTEX_SHADER, 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }');
+      var fs = shader(gl.FRAGMENT_SHADER, 'precision highp float; uniform vec2 res; uniform vec3 ball[26]; uniform vec3 shine;' +
+        'void main(){ vec2 p = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y); float f = 0.0;' +
+        'for (int i = 0; i < 26; i++) { vec2 d = p - ball[i].xy; f += ball[i].z * ball[i].z / (dot(d, d) + 0.01); }' +
+        'float a = smoothstep(0.97, 1.03, f); float g = 0.2 * max(0.0, 1.0 - distance(p, shine.xy) / shine.z);' +
+        'gl_FragColor = vec4(vec3(g) * a, a); }');
+      if (!vs || !fs) return false;
+      var pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
+      gl.useProgram(pr);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); // one triangle that covers the screen
+      var at = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+      glu = { res: gl.getUniformLocation(pr, 'res'), ball: gl.getUniformLocation(pr, 'ball'), shine: gl.getUniformLocation(pr, 'shine') };
+      gl.clearColor(0, 0, 0, 0);
+      return true;
+    }
+    if (lite) {
+      try { gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }); } catch (e) { gl = null; }
+      if (gl && !glSetup()) { gl = null; canvas = h('canvas', { class: 'ferro', 'aria-hidden': 'true' }); } // a canvas that tried and failed cannot be reused
+      if (gl) {
+        canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); });
+        canvas.addEventListener('webglcontextrestored', function () { glSetup(); if (W) gl.viewport(0, 0, canvas.width, canvas.height); });
+      }
+    }
+    if (!gl) ctx = canvas.getContext('2d');
+    function drawGL(t) {
+      var grow = still ? 1 : Math.min(1, (t - born) / 1.6), n, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      grow = 1 - Math.pow(1 - grow, 3);
+      ink += (inkTo - ink) * 0.2;
+      for (n = 0; n < 26; n++) {
+        var b = balls[n], rr = b ? b.r * S * grow * ink * (b.big ? 1 + 0.16 * Math.sin(t * 3.4 + b.p) + beat * 0.12 : 1) : 0;
+        if (rr < 0.4) { glBuf[n * 3] = -1e5; glBuf[n * 3 + 1] = -1e5; glBuf[n * 3 + 2] = 0; continue; }
+        glBuf[n * 3] = b.x * dpr; glBuf[n * 3 + 1] = b.y * dpr; glBuf[n * 3 + 2] = rr * dpr;
+        var reach = rr * 4.6;
+        if (b.x - reach < x0) x0 = b.x - reach; if (b.x + reach > x1) x1 = b.x + reach; if (b.y - reach < y0) y0 = b.y - reach; if (b.y + reach > y1) y1 = b.y + reach;
+      }
+      gl.disable(gl.SCISSOR_TEST);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (x1 < x0) return;
+      // only the patch of screen the liquid could be in is worked out at all
+      x0 = Math.max(0, Math.floor(x0 * dpr)); y0 = Math.max(0, Math.floor(y0 * dpr)); x1 = Math.min(canvas.width, Math.ceil(x1 * dpr)); y1 = Math.min(canvas.height, Math.ceil(y1 * dpr));
+      if (x1 <= x0 || y1 <= y0) return;
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(x0, canvas.height - y1, x1 - x0, y1 - y0);
+      gl.uniform2f(glu.res, canvas.width, canvas.height);
+      gl.uniform3fv(glu.ball, glBuf);
+      gl.uniform3f(glu.shine, (mid.x - S * 0.04) * dpr, (mid.y - S * 0.06) * dpr, S * 0.13 * dpr);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     hero.insertBefore(canvas, hero.firstChild);
     function rnd(a, b) { return a + Math.random() * (b - a); }
     function size() {
       var r = hero.getBoundingClientRect();
-      W = r.width; H = r.height; S = Math.min(W, H);
+      W = r.width; H = r.height; S = Math.min(W, H) * bigness;
       // On a phone the liquid is painted a different, much cheaper way (see drawLite): a small picture, one
       // dot for every 2 x 2 points of screen, that the phone's graphics chip stretches to full size.
-      lite = window.matchMedia('(pointer: coarse)').matches;
-      if (lite) {
+      if (gl) {
+        dpr = Math.min(2, window.devicePixelRatio || 1);
+        canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        G = 8; cols = 1; rows = 1;
+      } else if (lite) {
         G = 2; cols = Math.ceil(W / G); rows = Math.ceil(H / G);
         canvas.width = cols; canvas.height = rows;
         img = ctx.createImageData(cols, rows); px = new Uint32Array(img.data.buffer); box = null;
@@ -385,7 +458,7 @@
       // keep the liquid clear of the menu, whether the menu sits along the top or (on a phone) the bottom
       var navEl = hero.querySelector('.nav .glass'), nr = navEl ? navEl.getBoundingClientRect() : null;
       navY = 0; floorY = 1e9;
-      if (nr && nr.top - r.top > H / 2) floorY = nr.top - r.top - 10; else if (nr) navY = nr.bottom - r.top + 10;
+      if (nr && nr.width < W * 0.4) { /* a menu standing at the side leaves the liquid the whole cover */ } else if (nr && nr.top - r.top > H / 2) floorY = nr.top - r.top - 10; else if (nr) navY = nr.bottom - r.top + 10;
       topY = navY + S * 0.17;
       if (!balls.length) {
         mid.x = W * 0.5; mid.y = H * 0.55;
@@ -414,17 +487,45 @@
       // the beat: at uneven intervals everything is kicked outward and the spikes shoot out, then it all settles
       var dt = Math.min(0.05, Math.max(0, t - lastT)), kick = false;
       lastT = t; beat *= Math.pow(0.02, dt);
-      if (t > nextBeat) { nextBeat = t + rnd(0.7, 1.7); beat = 1; kick = true; }
+      // With a song playing, the beat is the song's: every thump of its bass kicks the liquid, and it swells
+      // with the loudness in between. Otherwise it keeps its own uneven time.
+      var sb = song ? song() : null;
+      if (sb) {
+        nextBeat = t + 0.8;
+        if (sb.hit) { beat = Math.max(beat, Math.min(1.6, sb.hit)); kick = true; }
+        beat = Math.max(beat, Math.min(1.2, sb.level * 0.7));
+      } else if (t > nextBeat) { nextBeat = t + rnd(0.7, 1.7); beat = 1; kick = true; }
+      // What makes it look alive, like ferrofluid in front of a speaker: on every beat a few arms are flung out
+      // of the body and drawn back, the whole body is pulled long in one direction and springs back, and it
+      // lurches a little. With a song, all of that is harder the louder the music is.
+      var loud = sb ? Math.min(1.5, sb.level) : 0;
+      stretch *= Math.pow(0.03, dt);
+      if (kick) {
+        var force = sb ? Math.min(1.5, 0.6 + sb.hit * 0.6) : 0.75;
+        for (var arm = 0; arm < (sb ? 4 : 2); arm++) balls[16 + Math.floor(Math.random() * 10)].jet = rnd(0.6, 1) * force;
+        axis = rnd(0, 6.283); stretch = force;
+        var lurch = S * 0.008 * force; mid.vx += Math.cos(axis) * lurch; mid.vy += Math.sin(axis) * lurch;
+      }
+      var axc = Math.cos(axis), axs = Math.sin(axis);
       var turn = t * 0.9; // the body slowly churns round its own middle
       for (var i = 0; i < balls.length; i++) {
         var b = balls[i], ax, ay;
         if (b.kind === 2) { // a spike: tucked inside the body, thrown outward on the beat
-          var out = (b.reach + beat * 0.15) * S, an = b.a + turn * 0.6;
+          b.jet = (b.jet || 0) * Math.pow(0.05, dt);
+          if (!b.r0) b.r0 = b.r;
+          b.r = b.r0 * (1 + b.jet * 1.1); // an arm is fat while it is out, so it stays joined to the body until the very tip
+          var out = (b.reach + beat * 0.15 + b.jet * 0.17 + loud * 0.04 * (0.5 + 0.5 * Math.sin(t * 11 + b.a * 3))) * S, an = b.a + turn * 0.6;
           ax = mid.x + Math.cos(an) * out; ay = mid.y + Math.sin(an) * out;
         } else {
           var c = Math.cos(turn * (b.kind ? 0.4 : 1)), s = Math.sin(turn * (b.kind ? 0.4 : 1));
-          var ox = Math.cos(t * b.f + b.p) * b.reach * S, oy = Math.sin(t * b.g + b.q) * b.reach * S;
-          ax = mid.x + ox * c - oy * s; ay = mid.y + ox * s + oy * c;
+          var wide = b.kind ? 1 : 1 + loud * 0.35;
+          var ox = Math.cos(t * b.f + b.p) * b.reach * S * wide, oy = Math.sin(t * b.g + b.q) * b.reach * S * wide;
+          var rx = ox * c - oy * s, ry = ox * s + oy * c;
+          if (!b.kind) { // pulled long along one line, and thinner across it
+            var al = (rx * axc + ry * axs) * (1 + stretch * 0.9), ac = (ry * axc - rx * axs) * (1 - Math.min(0.5, stretch * 0.3));
+            rx = axc * al - axs * ac; ry = axs * al + axc * ac;
+          }
+          ax = mid.x + rx; ay = mid.y + ry;
         }
         if (kick && b.kind !== 2) { var kx = b.x - mid.x, ky = b.y - mid.y, kl = Math.sqrt(kx * kx + ky * ky) || 1; b.vx += kx / kl * S * 0.012; b.vy += ky / kl * S * 0.012; }
         b.vx = (b.vx + (ax - b.x) * b.k) * 0.9; b.vy = (b.vy + (ay - b.y) * b.k) * 0.9;
@@ -475,6 +576,7 @@
       box = now;
     }
     function draw(t) {
+      if (gl) { drawGL(t); return; }
       if (lite) { drawLite(t); return; }
       var grow = still ? 1 : Math.min(1, (t - born) / 1.6), i, j, n;
       grow = 1 - Math.pow(1 - grow, 3);
@@ -521,9 +623,9 @@
       ctx.fill(path);
       // a soft sheen, so it reads as wet rather than flat
       ctx.save(); ctx.clip(path);
-      var sx = mid.x - S * 0.04, sy = mid.y - S * 0.06, gl = ctx.createRadialGradient(sx, sy, 0, sx, sy, S * 0.13);
-      gl.addColorStop(0, 'rgba(255,255,255,.2)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = gl; ctx.fillRect(0, 0, W, H);
+      var sx = mid.x - S * 0.04, sy = mid.y - S * 0.06, glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, S * 0.13);
+      glow.addColorStop(0, 'rgba(255,255,255,.2)'); glow.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
     function frame(now) {
@@ -534,9 +636,9 @@
       var t = now / 1000, guard = 0;
       acc += Math.min(0.2, prev ? t - prev : 0); prev = t;
       // While every drop of it is away in the name tube there is nothing to move or draw: wipe once and idle.
-      if (inkTo <= 0 && ink < 0.01) { if (!blank) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); if (px) { px.fill(0); box = null; } blank = true; } ink = 0; acc = 0; raf = requestAnimationFrame(frame); return; }
+      if (inkTo <= 0 && ink < 0.01) { if (!blank) { if (gl) { gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT); } else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); if (px) { px.fill(0); box = null; } } blank = true; } ink = 0; acc = 0; raf = requestAnimationFrame(frame); return; }
       blank = false;
-      while (acc >= 1 / 60 && guard++ < 10) { sim += 1 / 60; step(sim); acc -= 1 / 60; }
+      while (acc >= 1 / 60 && guard++ < 10) { sim += pace60; step(sim); acc -= 1 / 60; }
       draw(t);
       raf = requestAnimationFrame(frame);
     }
@@ -561,7 +663,7 @@
     }
     function listen() { window.addEventListener('deviceorientation', lean, { passive: true }); }
     var touchy = window.matchMedia('(hover: none) and (pointer: coarse)').matches, DOE = window.DeviceOrientationEvent;
-    if (touchy && DOE && !still) {
+    if (touchy && DOE && !still && opt.tilt !== false) {
       if (typeof DOE.requestPermission === 'function') {
         document.addEventListener('click', function ask() {
           if (asked) return;
@@ -599,6 +701,7 @@
         return { x: r.left + anchor.x, y: r.top + anchor.y };
       },
       release: function () { anchor = null; },
+      beatFrom: function (fn) { song = fn; }, // fn() gives { level, hit } while a song is playing, or null
       start: function () {
         size();
         born = performance.now() / 1000;
@@ -617,10 +720,12 @@
   // part of which shape it belongs to. Nothing in it sits still: the shapes ride a rolling wave, lean when the
   // page scrolls, drip, and every few seconds a ripple runs along and melts them for a moment. Under the
   // pointer it lets go completely and scatters.
-  function nameTube(text, cover) {
+  function nameTube(text, cover, opt) {
+    opt = opt || {};
+    var T_IN = opt.pourIn || 1.5, T_OUT = opt.pourOut || 1.5, N_IN = opt.nameIn || 1.5, N_OUT = opt.nameOut || 0.7, EARLY = opt.early !== false; // seconds, from Admin > Look & sound
     var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var canvas = h('canvas', { 'aria-hidden': 'true' }), ctx = canvas.getContext('2d');
-    var tube = h('a', { class: 'nametube', href: '#', 'aria-label': text + ', back to the top' }, canvas);
+    var tube = h('a', { class: 'nametube' + (opt.tube === false ? ' bare' : ''), href: '#', 'aria-label': text + ', back to the top' }, canvas);
     var pour = h('canvas', { class: 'inkpour', 'aria-hidden': 'true' }), pctx = pour.getContext('2d');
     var W = 0, H = 0, dpr = 1, drops = [], shapes = [], drips = [], raf = 0, last = 0, ptr = null, face = '', size = 0, mouth = 0, fat = 1;
     var want = 0, fill = 0, prog = 0, loose = 0, slosh = 0, sloshV = 0, lastY = window.scrollY, nextDrip = 0, from = null, respawn = false, pouring = false;
@@ -681,7 +786,7 @@
       var cx2 = mx + (sx - mx) * 0.55, cy2 = Math.min(sy, my) + Math.abs(sy - my) * 0.2 + 46; // the curve it follows
       // Drawn on a canvas only as big as the stream itself, as one smooth shape. (It used to be a row of
       // blobs blurred together across the whole screen, which was far too much work for a phone.)
-      var pad = 20, x0 = Math.floor(Math.min(mx, sx, cx2) - pad), y0 = Math.floor(Math.min(my, sy, cy2) - pad);
+      var pad = 30, x0 = Math.floor(Math.min(mx, sx, cx2) - pad), y0 = Math.floor(Math.min(my, sy, cy2) - pad);
       var cw = Math.ceil((Math.max(mx, sx, cx2) + pad - x0) / 48) * 48, chh = Math.ceil((Math.max(my, sy, cy2) + pad - y0) / 48) * 48, pd = Math.min(1.5, dpr);
       if (pour.width < Math.round(cw * pd) || pour.height < Math.round(chh * pd)) { // it only ever grows, so scrolling mid-pour never makes it be thrown away and rebuilt
         var gw = Math.max(cw, pour.width / pd), gh = Math.max(chh, pour.height / pd);
@@ -691,14 +796,23 @@
       if (!pouring) { pour.style.display = 'block'; pouring = true; }
       pctx.setTransform(1, 0, 0, 1, 0, 0); pctx.clearRect(0, 0, pour.width, pour.height);
       pctx.setTransform(pd, 0, 0, pd, -x0 * pd, -y0 * pd);
-      var q = inward ? amount : 1 - amount, head = Math.min(1, q * 1.5), tail = Math.max(0, q * 1.5 - 0.5);
+      // A real pour in three parts. The front of the stream runs across first; then, for most of the time, it
+      // is one unbroken thread joined to the blob at one end and the glass at the other while the ink moves
+      // through it; only at the very end does the back of it let go and follow the rest across.
+      var q = inward ? amount : 1 - amount, head = Math.min(1, q / 0.22), tail = Math.max(0, (q - 0.8) / 0.2);
       head = head * head * (3 - 2 * head); tail = tail * tail * (3 - 2 * tail);
+      var flow = performance.now() / 1000 * (inward ? 1 : -1);
       var N = 22, L = [], R = [], ends = [];
       for (var j = 0; j <= N; j++) {
         var u = tail + (head - tail) * j / N, w = inward ? u : 1 - u, m = 1 - w; // w runs from the cover (0) to the tube (1)
         var x = m * m * sx + 2 * m * w * cx2 + w * w * mx, y = m * m * sy + 2 * m * w * cy2 + w * w * my;
         var tx = 2 * m * (cx2 - sx) + 2 * w * (mx - cx2), ty = 2 * m * (cy2 - sy) + 2 * w * (my - cy2), tl = Math.sqrt(tx * tx + ty * ty) || 1;
-        var half = (12 - 8.5 * w) * (0.78 + 0.22 * Math.sin(j * 1.3 + amount * 18)) * Math.sin(Math.PI * Math.min(1, (j + 0.6) / N * 1.15)) + 1.5; // fat at the cover, thin at the glass, swelling as it runs
+        // Fat at the cover, thin at the glass, with swells that travel the way the ink is going. An end that is
+        // still in mid-air narrows to a point; an end that has arrived stays full width, and at the cover it
+        // flares out so it runs into the blob instead of just touching it.
+        var e = j / N, loose = Math.min(tail > 0 ? Math.min(1, e / 0.3 + 0.12) : 1, head < 1 ? Math.min(1, (1 - e) / 0.3 + 0.12) : 1);
+        var flare = w < 0.14 ? 11 * (1 - w / 0.14) * (1 - w / 0.14) : 0;
+        var half = ((11 - 7.5 * w) * (0.8 + 0.2 * Math.sin(w * 15 - flow * 7)) + flare) * Math.sin(loose * 1.5708) + 1.5;
         L.push(x - ty / tl * half, y + tx / tl * half); R.push(x + ty / tl * half, y - tx / tl * half);
         if (j === 0 || j === N) ends.push(x, y, half);
       }
@@ -722,8 +836,8 @@
       last = now;
       // The order of events. Going in: the ink pours into the tube and pools, and only then gathers into the
       // name. Going out: the name melts back to the pool first, and only then pours away.
-      if (want) { if (fill < 1) fill = Math.min(1, fill + dt / 1.9); else prog = Math.min(1, prog + dt / 1.7); }
-      else { if (prog > 0) prog = Math.max(0, prog - dt / 1.0); else fill = Math.max(0, fill - dt / 2.3); }
+      if (want) { fill = Math.min(1, fill + dt / T_IN); if (fill >= (EARLY ? 0.3 : 1)) prog = Math.min(1, prog + dt / N_IN); } // the name starts to spell itself as soon as the stream is running into the glass, not after it has finished
+      else { if (prog > 0) prog = Math.max(0, prog - dt / N_OUT); else fill = Math.max(0, fill - dt / T_OUT); }
       if (cover) {
         // Coming back out: the liquid does not reappear where it used to be. It starts again as nothing at
         // the spot the stream is aimed at, down and to the right of the tube's mouth, and is held there.
@@ -737,7 +851,9 @@
         // How much is on the cover follows the stream, not a switch. Going in, the blob shrinks steadily as
         // ink leaves it and is gone by the time the tail of the stream sets off. Coming out, it stays
         // empty until the head of the stream arrives, then swells as the rest pours in.
-        var lvl = want ? 1 - Math.min(1, fill / 0.8) : Math.max(0, (1 - fill - 0.3) / 0.7);
+        // Both are timed to the stream: the blob has run dry exactly as the back of the stream leaves it,
+        // and on the way out it does not start to swell until the front of the stream has touched down.
+        var lvl = want ? 1 - Math.min(1, fill / 0.8) : Math.max(0, (1 - fill - 0.2) / 0.8);
         cover.ink(lvl * lvl * (3 - 2 * lvl));
         if (!want && fill <= 0) cover.release(); // all back: it is free to wander again
       }
@@ -1034,10 +1150,88 @@
     if (t.closest('a, button, [role="button"], summary')) sfx.click();
   }, true);
 
+  // The sound button. It is only made when a song has been uploaded in the admin. Browsers do not let a page
+  // make sound until the visitor has tapped something, so it starts muted: one tap plays the song, the next
+  // mutes it. While it plays, the song is also listened to, and the cover liquid is told how loud the bass is
+  // and when each thump lands, so it beats in time.
+  function soundButton(song, flow, volume, strength) {
+    var NS = 'http://www.w3.org/2000/svg';
+    // Pixel art, drawn from these grids like the arrows, so it stays crisp at any size: a speaker with sound
+    // waves, and a speaker with a cross.
+    function icon(rows) {
+      var svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 ' + rows[0].length + ' ' + rows.length); svg.setAttribute('shape-rendering', 'crispEdges'); svg.setAttribute('aria-hidden', 'true');
+      rows.forEach(function (row, y) {
+        for (var x = 0; x < row.length; x++) {
+          if (row[x] !== '#') continue;
+          var r = document.createElementNS(NS, 'rect');
+          r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', 1); r.setAttribute('height', 1); r.setAttribute('fill', 'currentColor');
+          svg.appendChild(r);
+        }
+      });
+      return svg;
+    }
+    var onIcon = icon(['...#.......', '..##....#..', '####.#...#.', '####..#..#.', '####..#..#.', '####..#..#.', '####.#...#.', '..##....#..', '...#.......']);
+    var offIcon = icon(['...#.......', '..##.......', '####.#...#.', '####..#.#..', '####...#...', '####..#.#..', '####.#...#.', '..##.......', '...#.......']);
+    onIcon.setAttribute('class', 'on-ico'); offIcon.setAttribute('class', 'off-ico');
+    var btn = h('button', { class: 'sound', type: 'button', 'aria-pressed': 'false', 'aria-label': 'Play the song' }, onIcon, offIcon);
+    var audio = null, ctx = null, an = null, data = null, ready = '', loading = null, on = false, avg = 0, lastHit = 0;
+    function load() {
+      if (!loading) loading = Store.songUrl(song).then(function (u) { ready = u; return u; }, function () { loading = null; return ''; });
+      return loading;
+    }
+    function show() {
+      btn.classList.toggle('playing', on);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.setAttribute('aria-label', on ? 'Mute the song' : 'Play the song');
+      if (!on) btn.style.removeProperty('--thump');
+    }
+    function play(u) {
+      if (!u) { on = false; btn.classList.remove('wait'); show(); return; }
+      btn.classList.remove('wait');
+      if (audio.getAttribute('src') !== u) audio.src = u;
+      if (!on) return;
+      var p = audio.play();
+      if (p && p.catch) p.catch(function () { on = false; show(); }); // the browser refused: the next tap tries again
+    }
+    btn.addEventListener('click', function () {
+      on = !on; show();
+      if (!on) { if (audio) audio.pause(); return; }
+      if (!audio) {
+        audio = new Audio(); audio.loop = true; audio.preload = 'auto'; audio.volume = volume;
+        try {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          ctx = new AC();
+          an = ctx.createAnalyser(); an.fftSize = 256; an.smoothingTimeConstant = 0.5;
+          ctx.createMediaElementSource(audio).connect(an); an.connect(ctx.destination);
+          data = new Uint8Array(an.frequencyBinCount);
+        } catch (e) { an = null; } // no analyser: the song still plays, the liquid just keeps its own beat
+      }
+      if (ctx && ctx.state === 'suspended') ctx.resume();
+      if (ready) play(ready); else { btn.classList.add('wait'); load().then(play); }
+    });
+    document.addEventListener('visibilitychange', function () { if (!audio || !on) return; if (document.hidden) audio.pause(); else play(ready); });
+    if (strength > 0) flow.beatFrom(function () {
+      if (!on || !an || !audio || audio.paused) return null;
+      an.getByteFrequencyData(data);
+      var bass = 0, n;
+      for (n = 1; n < 8; n++) bass += data[n];
+      bass /= 7 * 255;
+      avg += (bass - avg) * 0.05;
+      var now = performance.now(), hit = 0;
+      if (bass > avg * 1.25 + 0.03 && bass > 0.2 && now - lastHit > 170) { lastHit = now; hit = 1; }
+      btn.style.setProperty('--thump', (bass * 0.35).toFixed(3));
+      return { level: bass * strength, hit: hit * strength };
+    });
+    document.body.appendChild(btn);
+    setTimeout(load, 2500); // fetch the song quietly once the page has settled, so the first tap plays at once
+  }
+
   var HELLOS = ['Hello', 'Hola', 'Bonjour', 'こんにちは', 'Hallo', '안녕하세요', 'Olá', '你好', 'Kumusta', 'Mabuhay'];
   function home() {
     var s = C.site;
     var seen = sessionStorage.getItem('introSeen'), flow;
+    if (s.introOn === false) { seen = '1'; sessionStorage.setItem('introSeen', '1'); }
     if (!sessionStorage.getItem('introSeen')) {
       var intro = h('div', { class: 'intro', role: 'button', tabindex: '0', 'aria-label': 'Enter site' }, h('span', { text: s.introWord }));
       var leave = function (e) {
@@ -1081,8 +1275,16 @@
         h('div', { class: 'hero-foot' }, clock));
     // One page, top to bottom: cover, about, projects, contact.
     [hero, marquee(), aboutBlock(false)].concat(projectsParts(), [contactPart(), footer(), toTop()]).forEach(function (part) { app.appendChild(part); });
-    flow = ferro(hero);
-    nameTube(s.cardName, flow);
+    function num(v, d, lo, hi) { v = parseFloat(v); return v >= lo && v <= hi ? v : d; }
+    // Everything here is set in Admin > Look & sound.
+    flow = s.liquidOn === false
+      ? { start: function () {}, where: function () { return null; }, ink: function () {}, spawn: function () { return null; }, release: function () {}, beatFrom: function () {} }
+      : ferro(hero, { size: num(s.liquidSize, 1, 0.3, 2), speed: num(s.liquidSpeed, 1, 0.2, 3), tilt: s.liquidTilt !== false });
+    if (s.showName !== false) nameTube((s.tubeName || '').trim() || s.cardName, s.liquidOn === false ? null : flow, {
+      tube: s.showTube !== false, early: s.nameEarly !== false,
+      pourIn: num(s.pourIn, 1.5, 0.2, 8), pourOut: num(s.pourOut, 1.5, 0.2, 8), nameIn: num(s.nameIn, 1.5, 0.2, 8), nameOut: num(s.nameOut, 0.7, 0.2, 8)
+    });
+    if (s.song && s.song.parts && s.song.parts.length) soundButton(s.song, flow, num(s.songVolume, 0.8, 0, 1), num(s.songBeat, 1, 0, 3));
     // arriving with a section in the address (from an old link, or the privacy page): go straight down to it
     if (location.hash.length > 1) setTimeout(function () { var sec = document.getElementById(location.hash.slice(1)); if (sec) sec.scrollIntoView(); }, 120);
     var fluid = liquid(hero, hero.querySelector('.mark'));
