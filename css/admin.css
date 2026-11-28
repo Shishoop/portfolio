@@ -164,3 +164,23 @@ label.btn { cursor: pointer; }
 .tgroup:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .tgroup h2 { margin: 0 0 4px; }
 .tgroup .note { margin: 0; }
+
+/* Crop: zoom */
+.crop-zoom { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.crop-zoom input[type="range"] { flex: 1; min-width: 0; accent-color: #000; padding: 0; border: 0; height: 28px; background: none; }
+.crop-zoom output { min-width: 48px; text-align: right; }
+
+/* Project cards: the same object as on the site, in its colour */
+.card .fwrap.ic { display: grid; place-items: center; aspect-ratio: 4 / 3; }
+.ic.draft { opacity: .45; }
+.ic-sd .sdc { position: relative; height: 92%; aspect-ratio: 3 / 4; clip-path: polygon(0 3%, 3% 0, 78% 0, 100% 13%, 100% 97%, 97% 100%, 3% 100%, 0 97%); }
+.ic-sd .lab { position: absolute; left: 10%; right: 10%; top: 13%; bottom: 12%; background: #fff; border-radius: 6%; overflow: hidden; }
+.ic-sd .lab img { width: 100%; height: 100%; object-fit: cover; }
+.ic-cd .case { height: 88%; aspect-ratio: 1.13; border: 1px solid #000; background: #fafafa; display: grid; place-items: center; box-shadow: inset 6px 0 0 #fff, inset 7px 0 0 rgba(0, 0, 0, .3); }
+.ic-cd .disc { height: 84%; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 1px #000; display: grid; place-items: center; margin-left: 6%; }
+.ic-cd .disc b { width: 24%; aspect-ratio: 1; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #000; }
+.ic-rec { position: relative; }
+.ic-rec .sleeve { position: relative; z-index: 1; height: 86%; aspect-ratio: 1; border: 1px solid #000; overflow: hidden; margin-right: 18%; }
+.ic-rec .sleeve img { width: 100%; height: 100%; object-fit: cover; }
+.ic-rec .plate { position: absolute; height: 78%; aspect-ratio: 1; border-radius: 50%; left: 50%; top: 50%; transform: translate(-12%, -50%); background: repeating-radial-gradient(circle, #111 0 2px, #2a2a2a 2px 3px); box-shadow: inset 0 0 0 1px #000; }
+.ic-rec .plate::after { content: ''; position: absolute; inset: 36%; border-radius: 50%; background: #fff; border: 1px solid #000; }

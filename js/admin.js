@@ -86,6 +86,17 @@
     C.projects[a] = other; C.projects[b] = p;
     persist('Order saved').then(render);
   }
+  // Each project is shown as what it is on the site, in the colour it has there: an SD card for graphic
+  // work, a disc in its case for video, a record in its sleeve for UI & UX, a folder for developer work.
+  var SD_GREYS = ['#1c1c1c', '#474747', '#6f6f6f', '#8a8a8a', '#b0b0b0', '#d4d4d4'];
+  function tintOf(p, i) { return p.color || (p.category === 'graphic' ? SD_GREYS[i % SD_GREYS.length] : SHADES[i % SHADES.length]); }
+  function icon(p, i) {
+    var col = tintOf(p, i), cover = p.images[0] ? img(p.images[0], '', '') : null, draft = p.published ? '' : ' draft';
+    if (p.category === 'graphic') return h('span', { class: 'fwrap ic ic-sd' + draft }, h('span', { class: 'sdc', style: 'background:' + col }, h('i', { class: 'lab' }, cover)));
+    if (p.category === 'video') return h('span', { class: 'fwrap ic ic-cd' + draft }, h('span', { class: 'case' }, h('i', { class: 'disc', style: 'background:' + col }, h('b'))));
+    if (p.category === 'uiux') return h('span', { class: 'fwrap ic ic-rec' + draft }, h('i', { class: 'plate' }), h('span', { class: 'sleeve', style: 'background:' + col }, cover));
+    return h('span', { class: 'fwrap' }, folder(col, p.published ? {} : { dashed: true }), cover ? img(p.images[0], 'cover', '') : null);
+  }
   function projectsView() {
     var list = inCat(), dragged = null;
     var tabs = h('div', { class: 'tabs', role: 'tablist' }, CATS.map(function (c, i) {
@@ -96,8 +107,7 @@
     list.forEach(function (p, i) {
       var card = h('div', { class: 'card' + (p.published ? '' : ' draft'), draggable: 'true' },
         h('button', { type: 'button', class: 'open', 'aria-label': 'Edit ' + (p.title || 'project'), onclick: function () { editor(p); } },
-          h('span', { class: 'fwrap' }, folder(p.color || Store.shade(cat), p.published ? {} : { dashed: true }),
-            p.images[0] ? img(p.images[0], 'cover', '') : null),
+          icon(p, i),
           h('span', { class: 'name', text: (p.title || 'Untitled') + (p.published ? '' : ' (draft)') })),
         h('div', { class: 'order' },
           h('button', { type: 'button', 'aria-label': 'Move earlier', disabled: i === 0, text: '◀', onclick: function () { move(p, -1); } }),
@@ -144,8 +154,8 @@
     function label() {
       linkLabel.textContent = category.value === 'video' ? 'Video link (YouTube, Vimeo or .mp4)' : 'Project link (optional)';
       var sd = category.value === 'graphic';
-      colorLabel.textContent = sd ? 'SD card colour' : 'Folder colour';
-      colorHint.textContent = sd ? 'Use this colour for its SD card (untick for the automatic grey)' : 'Use this colour (untick for the default shade)';
+      colorLabel.textContent = ({ graphic: 'SD card colour', video: 'Disc colour', uiux: 'Record colour' })[category.value] || 'Folder colour';
+      colorHint.textContent = 'Use this colour on the site (untick for the automatic grey)';
       if (!custom.checked) color.value = sd && /^#[0-9a-f]{6}$/i.test(C.site.sdColor || '') ? C.site.sdColor : Store.shade(category.value);
     }
     category.addEventListener('change', label); label();
@@ -279,12 +289,25 @@
           drawTurned(view.getContext('2d'), view.width, view.height);
           if (old) { box = { x: old.x * DW, y: old.y * DH, w: old.w * DW, h: old.h * DH }; place(); }
         }
-        function shape(r) { ratio = r === -1 ? turned().w / turned().h : r; fill(ratio); }
+        function shape(r) { ratio = r === -1 ? turned().w / turned().h : r; fill(ratio); zoomIn.value = '100'; zoomOut.textContent = '100%'; }
+        // Zoom: once the shape is chosen, zooming closes the crop in on the picture while keeping that shape,
+        // about the middle of where the box is now. Drag the box to choose which part is kept.
+        function zoomTo(pct) {
+          var z = Math.max(1, Math.min(5, pct / 100)), a = ratio || (box.w / box.h) || 1;
+          var w0 = Math.min(DW, DH * a), h0 = w0 / a, w = Math.max(MIN, w0 / z), hh = w / a;
+          var cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+          box = { x: Math.max(0, Math.min(DW - w, cx - w / 2)), y: Math.max(0, Math.min(DH - hh, cy - hh / 2)), w: w, h: hh };
+          zoomIn.value = String(Math.round(z * 100)); zoomOut.textContent = Math.round(z * 100) + '%';
+          place();
+        }
+        var zoomOut = h('output', { text: '100%' });
+        var zoomIn = h('input', { type: 'range', min: '100', max: '500', step: '5', value: '100', 'aria-label': 'Zoom', oninput: function () { zoomTo(+zoomIn.value); } });
+        stage.addEventListener('wheel', function (e) { e.preventDefault(); zoomTo(+zoomIn.value + (e.deltaY < 0 ? 15 : -15)); }, { passive: false });
         function rotate(by) {
           turn = (turn + by + 4) % 4;
           DW = 0; layout();
           if (chosen === -1) ratio = turned().w / turned().h; // "Original" follows the picture; a chosen shape such as 16:9 stays as it is
-          fill(ratio);
+          fill(ratio); zoomIn.value = '100'; zoomOut.textContent = '100%';
         }
         // dragging: the middle moves the box, a handle resizes it from the opposite side
         var drag = null;
@@ -356,6 +379,7 @@
           h('div', { class: 'crop-body' },
             h('div', { class: 'crop-room' }, stage),
             chips,
+            h('label', { class: 'crop-zoom' }, 'Zoom', zoomIn, zoomOut),
             h('div', { class: 'actions' },
               h('div', { class: 'crop-turn' },
                 h('button', { type: 'button', class: 'btn ghost', text: '⟲ Rotate left', onclick: function () { rotate(-1); } }),

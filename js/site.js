@@ -1693,7 +1693,7 @@
     for (var n = items.length; n < 5 && !C.site.seeded; n++) items.push({ title: 'Video 0' + (n + 1), description: '', images: [], link: '', blank: true }); // five on the rack, the rest waiting to be filled
     var PLAY = ['#....', '##...', '###..', '####.', '#####', '####.', '###..', '##...', '#....'], PAUSE = ['##.##', '##.##', '##.##', '##.##', '##.##', '##.##', '##.##', '##.##', '##.##'];
     var TONES = ['#000000', '#474747', '#8a8a8a', '#b0b0b0']; // the site's own four greys
-    function disc(n) { return h('span', { class: 'cd-disc', style: '--tone:' + TONES[n % TONES.length] }, h('i')); }
+    function disc(n) { return h('span', { class: 'cd-disc', style: '--tone:' + ((items[n] && items[n].color) || TONES[n % TONES.length]) }, h('i')); } // its own colour, or the next grey
     var screen = h('div', { class: 'cd-screen' }), tray = h('div', { class: 'cd-tray', title: 'Click the disc to take it out' });
     var title = h('b', { class: 'cd-title' }), cap = h('p', { class: 'cd-note' }), fill = h('i'), bar = h('div', { class: 'cd-bar', role: 'presentation' }, fill);
     var btn = h('button', { class: 'cd-btn', type: 'button', 'aria-label': 'Play', disabled: true }, pixels(PLAY, 'pl'), pixels(PAUSE, 'pa'));
@@ -1811,7 +1811,7 @@
       var more = info.querySelector('.vmore');
       if (more) Array.prototype.forEach.call(more.children, function (b, i) { b.setAttribute('aria-pressed', String(i === si)); });
     }
-    function shade(n) { return SHADES[n % SHADES.length]; }
+    function shade(n) { var p = list[n]; return (p && p.color) || SHADES[n % SHADES.length]; } // the project's own colour if it has one
     // Puts a picture on the sleeve and lets the sleeve take that picture's shape. With no picture it is 16:9.
     function put(p, n, ref) {
       sleeve.style.aspectRatio = '16 / 9'; now.style.setProperty('--r', '1.778');
@@ -1917,7 +1917,7 @@
           (function (n, p) {
             var b = h('button', { class: 'vrec', type: 'button', style: 'background:' + shade(n), 'aria-label': (p.title || 'Project ' + (n + 1)) + ', take it off the shelf',
               // if another record is out, it is put back in its place first, then this one is taken
-              onclick: function () { if (busy) return; if (cur >= 0 && cur !== n && !still) putBack(function () { show(n, b); }); else show(n, b); } }, h('span', { text: p.title || 'Project ' + (n + 1) }));
+              onclick: function () { if (busy) return; if (cur >= 0 && cur !== n && !still) putBack(function () { show(n, b); }); else show(n, b); } }, h('span', { style: 'color:' + inkOn(shade(n)), text: p.title || 'Project ' + (n + 1) }));
             recs[n] = b; cub.appendChild(b);
           })(next, list[next]);
           if (i === 0 && c % 2 === 0) cub.appendChild(plain());
