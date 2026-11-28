@@ -1286,7 +1286,7 @@
       else if (e.key === '-') zoomTo(scale / 1.4, undefined, undefined, true);
       else if (e.key === '0') zoomTo(1, undefined, undefined, true);
     }
-    var shut = h('button', { type: 'button', class: 'zoom-btn', 'aria-label': 'Close', text: '✕', onclick: close });
+    var shut = h('button', { type: 'button', class: 'zoom-btn', 'aria-label': 'Close', onclick: close }, pixels(CROSS));
     var box = h('div', { class: 'zoom', role: 'dialog', 'aria-modal': 'true', 'aria-label': (alt || 'Picture') + ', zoom view' },
       stage,
       h('div', { class: 'zoom-bar' },
@@ -1340,7 +1340,8 @@
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || t.tagName !== 'IMG' || !t.src || !t.closest) return;
-    if (!t.closest('.section, .about, .overlay') || t.closest('button, a, .vnow, .tools-flow, .zoom')) return;
+    // (not inside an open folder: there a stray tap beside the arrows would open this by accident)
+    if (!t.closest('.section, .about') || t.closest('button, a, .vnow, .tools-flow, .zoom, .overlay')) return;
     zoomView(t.currentSrc || t.src, t.alt);
   });
 
@@ -1449,6 +1450,8 @@
     return C.projects.filter(function (p) { return p.category === cat && p.published; });
   }
 
+  // a close cross in the same squares as the arrows
+  var CROSS = ['#.....#', '##...##', '.##.##.', '..###..', '.##.##.', '##...##', '#.....#'];
   // Small pictures made of squares, like the arrows: rows of '#' and '.'.
   function pixels(rows, cls) {
     var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
@@ -1967,7 +1970,7 @@
     var count = h('div', { class: 'count', 'aria-live': 'polite' });
     var prev = h('button', { class: 'chev', 'aria-label': 'Previous page', onclick: function () { turn(-1); } }, UI.arrow('left'));
     var next = h('button', { class: 'chev', 'aria-label': 'Next page', onclick: function () { turn(1); } }, UI.arrow('right'));
-    var close = h('button', { class: 'x', 'aria-label': 'Close', text: '✕', onclick: done });
+    var close = h('button', { class: 'x', 'aria-label': 'Close', onclick: done }, pixels(CROSS)); // the only way out of an open folder (or Esc)
     var overlay = h('div', { class: 'overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': p.title || 'Project' },
       prev, h('div', { class: 'dossier', style: tint(color) }, h('div', { class: 'dtab', text: p.title }), close, spread, count), next);
     var pages = [], s = 0, busy = false, last = 0, L = null, R = null;
@@ -2311,7 +2314,7 @@
     var lines = [], stage = '', lead = {}, started = false;
     // Live chat with the owner. Once a visitor has been put through, what they type goes to the owner (who
     // answers from Admin > Chats) instead of to the bot, and this card asks every few seconds for replies.
-    var live = false, liveId = '', seen = 0, mine = 0, timer = 0, status = h('span', { class: 'chat-status' });
+    var live = false, liveId = '', seen = 0, mine = 0, timer = 0, joined = false, status = h('span', { class: 'chat-status' });
     Store.chat.status().then(function (ok) { live = ok; });
     function poll() {
       if (!liveId || document.hidden) return;
@@ -2319,11 +2322,13 @@
         if (!liveId) return;
         if (j.gone) { endLive('This chat was closed. You can start a new one any time.'); return; }
         seen = j.next;
+        var said = j.messages.some(function (m) { return m.w === 'a'; });
+        if (!joined && (j.online || said)) { joined = true; bubble('bot', owner + ' joined the chat.'); } // said once, when they first turn up
         j.messages.forEach(function (m) {
           if (m.w === 'a') bubble('human', m.x);
-          else if (m.w === 'v') { if (mine > 0) mine--; else bubble('you', m.x); }
+          else if (m.w === 'v') { if (mine > 0) mine--; else if (m.x !== 'Asked to talk to you.') bubble('you', m.x); }
         });
-        status.textContent = j.online ? owner + ' is online' : owner + ' is away. Leave a message and you will get a reply here or by email.';
+        status.textContent = j.online ? owner + ' is online' : joined ? owner + ' stepped away. Your messages are kept and will be answered here.' : 'Waiting for ' + owner + ' to join. Keep this page open; you can type in the meantime.';
         status.classList.toggle('on', !!j.online);
       }, function () {});
     }
@@ -2370,9 +2375,23 @@
       log.append(dots); log.scrollTop = log.scrollHeight;
       setTimeout(function () { dots.remove(); bubble('bot', text, extra); setChips((extra && extra.chips) || MAIN); log.scrollTop = log.scrollHeight; }, 380 + Math.min(700, text.length * 6));
     }
-    function handOff() {
+    // Asking for the owner opens the live chat at once, with no questions first. The visitor can start typing
+    // straight away and waits there until the owner joins from the admin. Only if live chat is not available
+    // does it fall back to taking a name, an email and a message for the inbox.
+    function ask() {
       stage = 'name'; lead = {};
       bot('Happy to connect you with ' + owner + '. What is your name?', { chips: ['Never mind'] });
+    }
+    function handOff() {
+      if (!live) return ask();
+      var story = lines.slice(-12).join('\n');
+      setChips([]);
+      notify(s, { name: 'A visitor', email: '', message: 'Someone on your portfolio asked to talk to you. Open Admin > Chats to join.', subject: 'Someone wants to talk on your portfolio' });
+      Store.chat.start({ name: '', email: '', text: '', context: story }).then(function (j) {
+        joined = false;
+        bubble('bot', 'You are in the live chat. ' + owner + ' has been told and will join as soon as possible. You can start typing now.');
+        connect(j.id, j.next);
+      }, ask);
     }
     function answer(q) {
       var t = q.toLowerCase();

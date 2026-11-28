@@ -1175,3 +1175,16 @@ button.cam-key:hover, button.cam-key:focus-visible { background: #fff; color: #0
 @media (min-width: 761px) {
   .vcub, .vcub:hover, .vcub:focus-within { transform: none; box-shadow: none; z-index: auto; transition: none; }
 }
+/* version 68: an open folder holds the whole screen. Nothing behind it can be reached or seen through, the
+   menu and the other floating things step out of the way, and a double tap does not zoom the page. The cross
+   that closes it is drawn in pixels like the arrows. */
+.overlay { z-index: 60; background: rgba(255, 255, 255, .96); touch-action: manipulation; }
+.overlay img { cursor: default; }
+html.locked .nav, html.locked .nametube, html.locked .inkpour, html.locked .sound, html.locked .totop, html.locked .cookie-note { visibility: hidden; pointer-events: none; }
+.overlay .x { display: grid; place-items: center; }
+.overlay .x svg { width: 12px; height: auto; display: block; }
+.zoom-btn svg { width: 12px; height: auto; display: block; }
+@media (max-width: 760px) {
+  .overlay .chev { min-width: 44px; min-height: 64px; display: grid; place-items: center; } /* a bigger place to press */
+  .overlay .x { min-width: 40px; min-height: 40px; }
+}

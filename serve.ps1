@@ -38,7 +38,9 @@ function Invoke-Chat($ctx) {
   $text = ([string]$b.text).Trim(); $now = Now-Ms
   if ($b.action -eq 'start') {
     $cid = -join ((1..24) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
-    $c = @{ name = [string]$b.name; email = [string]$b.email; start = $now; last = $now; lastText = $text; lastWho = 'v'; read = 0; seen = [datetime]::UtcNow; msgs = (New-Object System.Collections.ArrayList) }
+    if (-not $text) { $text = 'Asked to talk to you.' }
+    $nm = [string]$b.name; if (-not $nm) { $nm = 'Visitor ' + $cid.Substring(0, 4).ToUpper() }
+    $c = @{ name = $nm; email = [string]$b.email; start = $now; last = $now; lastText = $text; lastWho = 'v'; read = 0; seen = [datetime]::UtcNow; msgs = (New-Object System.Collections.ArrayList) }
     if ($b.context) { [void]$c.msgs.Add(@{ w = 's'; t = $now; x = [string]$b.context }) }
     [void]$c.msgs.Add(@{ w = 'v'; t = $now; x = $text })
     $chats[$cid] = $c; $order.Insert(0, $cid)

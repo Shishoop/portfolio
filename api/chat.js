@@ -99,18 +99,22 @@ module.exports = s.handler(async function (req, res) {
     const b = await s.readJson(req, 20000);
     const text = clean(b.text, 1500);
     if (b.action === 'start') {
-      const name = clean(b.name, 100), email = clean(b.email, 200);
-      if (!name || !text || !/^\S+@\S+\.\S+$/.test(email)) return s.send(res, 400, { error: 'Fill in every field' });
+      // A visitor who asks for the owner is put straight through, so none of these are required: a nameless
+      // visitor is called "Visitor" with a short tag, and the first line just says they asked.
+      const email = clean(b.email, 200);
+      if (email && !/^\S+@\S+\.\S+$/.test(email)) return s.send(res, 400, { error: 'That email does not look right' });
       // a simple brake: at most 8 new chats from one address in ten minutes
       const ip = String(req.headers['x-forwarded-for'] || 'x').split(',')[0].trim().slice(0, 60);
       const rl = await redis([['INCR', 'chatrl:' + ip], ['EXPIRE', 'chatrl:' + ip, '600']]);
       if (rl[0] > 8) return s.send(res, 429, { error: 'Too many chats started. Try again in a few minutes.' });
       const id = crypto.randomBytes(12).toString('hex'), key = 'chat:' + id, now = Date.now();
+      const name = clean(b.name, 100) || 'Visitor ' + id.slice(0, 4).toUpperCase();
+      const opening = text || 'Asked to talk to you.';
       const context = clean(b.context, 3000);
       const first = context ? [JSON.stringify({ w: 's', t: now, x: context })] : [];
-      first.push(JSON.stringify({ w: 'v', t: now, x: text }));
+      first.push(JSON.stringify({ w: 'v', t: now, x: opening }));
       await redis([
-        ['HSET', key, 'name', name, 'email', email, 'start', String(now), 'last', String(now), 'lastText', text.slice(0, 140), 'lastWho', 'v', 'n', String(first.length), 'read', '0'],
+        ['HSET', key, 'name', name, 'email', email, 'start', String(now), 'last', String(now), 'lastText', opening.slice(0, 140), 'lastWho', 'v', 'n', String(first.length), 'read', '0'],
         ['RPUSH', key + ':m'].concat(first),
         ['ZADD', 'chats', String(now), id],
         ['ZREMRANGEBYRANK', 'chats', '0', '-201'],
