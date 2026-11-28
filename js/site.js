@@ -63,6 +63,13 @@
   // The address of a section of the home page, from wherever we are.
   function there(id) { return (page === 'home' ? '' : 'index.html') + '#' + id; }
 
+  // A wording from Admin > Site texts. {name} in it becomes the owner's name.
+  function T(key, name) {
+    var v = C && C.site ? C.site[key] : '';
+    v = typeof v === 'string' ? v : '';
+    return name === undefined ? v : v.split('{name}').join(name);
+  }
+
   function nav() {
     document.body.classList.toggle('nav-right', C.site.navSide === 'right'); // Admin > Look & sound: on phones, the menu down the right side
     // The whole portfolio is one page: cover, about, projects, contact, in that order. The menu does not
@@ -79,7 +86,7 @@
     function item(name, href, current) {
       var ico = h('span', { class: 'ico' + (name === 'home' ? ' flower' : ''), 'aria-hidden': 'true' });
       if (ICONS[name]) ico.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter" stroke-linecap="square">' + ICONS[name] + '</svg>';
-      return h('li', { class: name === 'home' ? 'm-only' : null }, h('a', { href: href, 'aria-current': current ? 'page' : null }, ico, h('span', { class: 'lab', text: name })));
+      return h('li', { class: name === 'home' ? 'm-only' : null }, h('a', { href: href, 'aria-current': current ? 'page' : null }, ico, h('span', { class: 'lab', text: ({ about: T('navAbout'), projects: T('navProjects'), contact: T('navContact') })[name] || name })));
     }
     var glass = h('div', { class: 'glass' }, h('ul', null, item('home', 'index.html', page === 'home'), items.map(function (i) { return item(i[0], i[1], page === i[0]); })));
     var el = h('nav', { class: 'nav', 'aria-label': 'Main' },
@@ -342,7 +349,7 @@
         h('div', { class: 'links' },
           link('Linkedin', s.linkedin), link('Facebook', s.facebook), link('Instagram', s.instagram),
           h('a', { href: 'mailto:' + s.email, text: s.email }),
-          h('a', { href: 'privacy.html', text: 'Privacy & cookies' }),
+          h('a', { href: 'privacy.html', text: T('privacyLabel') || 'Privacy & cookies' }),
           h('div', { class: 'copy', text: s.copyright }))),
       h('div', { class: 'bars' }, CATS.map(function (c, i) {
         return h('a', { class: 'b' + (i + 1), href: there(c), 'aria-label': s.roles[i] + ' projects' });
@@ -1388,7 +1395,8 @@
         sessionStorage.setItem('introSeen', '1');
         // One click runs through "hello" in other languages, then the site opens.
         var word = intro.firstChild, n = 0;
-        var hellos = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? [] : HELLOS;
+        var said = T('introHellos').split(',').map(function (w) { return w.trim(); }).filter(Boolean);
+        var hellos = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? [] : said.length ? said : HELLOS;
         word.classList.add('cycling');
         (function next() {
           if (n < hellos.length) {
@@ -1409,7 +1417,7 @@
       intro.focus();
     }
     var clock = h('span');
-    var tick = function () { clock.textContent = 'current time: ' + new Date().toLocaleTimeString('en-GB'); };
+    var tick = function () { clock.textContent = (T('clockLabel') ? T('clockLabel') + ' ' : '') + new Date().toLocaleTimeString('en-GB'); };
     tick(); setInterval(tick, 1000);
     // The menu is put on the page itself, not inside the cover: the cover is its own sealed layer, and a menu
     // inside it ends up underneath every section that comes after.
@@ -1515,7 +1523,7 @@
     function card(p, n, tag) {
       var col = p.color || GREYS[n % GREYS.length], ink = inkOn(col);
       return h(tag, { class: 'sd', style: '--sd:' + col + ';--sdi:' + ink, type: tag === 'button' ? 'button' : null, 'aria-label': tag === 'button' ? 'Show ' + (p.title || 'piece ' + (n + 1)) : null },
-        h('span', { class: 'sd-top' }, h('b', { text: '(Graphics.->)' }), h('i', { text: (n < 9 ? '0' : '') + (n + 1) })),
+        h('span', { class: 'sd-top' }, h('b', { text: T('sdCardLabel') }), h('i', { text: (n < 9 ? '0' : '') + (n + 1) })),
         h('span', { class: 'sd-lock' }),
         h('span', { class: 'sd-label' }, p.images[0] ? img(p.images[0], '', '') : h('em', { text: p.title || '' })),
         h('span', { class: 'sd-grip' }));
@@ -1627,7 +1635,7 @@
             h('button', { class: 'chev', type: 'button', 'aria-label': 'Previous', onclick: function () { show(cur - 1); } }, UI.arrow('left')),
             h('button', { class: 'chev', type: 'button', 'aria-label': 'Next', onclick: function () { show(cur + 1); } }, UI.arrow('right'))))),
       // the cards live in a case: a lid edge with its label, and a moulded slot for each card
-      h('div', { class: 'sd-case' }, h('div', { class: 'sd-case-lid' }, h('span', { text: 'SD CARDS' }), h('span', { text: (list.length < 10 ? '0' : '') + list.length })), tray));
+      h('div', { class: 'sd-case' }, h('div', { class: 'sd-case-lid' }, h('span', { text: T('sdCaseLabel') }), h('span', { text: (list.length < 10 ? '0' : '') + list.length })), tray));
   }
 
   function embed(url) {
@@ -1682,7 +1690,7 @@
   // The player has one button, play or pause, drawn in pixels, and a line showing how far along it is.
   function video(list) {
     var items = list.slice(), cur = -1, now = null, playing = false, busy = false, tick = 0;
-    for (var n = items.length; n < 5; n++) items.push({ title: 'Video 0' + (n + 1), description: '', images: [], link: '', blank: true }); // five on the rack, the rest waiting to be filled
+    for (var n = items.length; n < 5 && !C.site.seeded; n++) items.push({ title: 'Video 0' + (n + 1), description: '', images: [], link: '', blank: true }); // five on the rack, the rest waiting to be filled
     var PLAY = ['#....', '##...', '###..', '####.', '#####', '####.', '###..', '##...', '#....'], PAUSE = ['##.##', '##.##', '##.##', '##.##', '##.##', '##.##', '##.##', '##.##', '##.##'];
     var TONES = ['#000000', '#474747', '#8a8a8a', '#b0b0b0']; // the site's own four greys
     function disc(n) { return h('span', { class: 'cd-disc', style: '--tone:' + TONES[n % TONES.length] }, h('i')); }
@@ -1727,7 +1735,7 @@
         var still = img(p.images[0], '', p.title);
         still.addEventListener('load', function () { fitTo(still.naturalWidth / still.naturalHeight); });
         screen.replaceChildren(still);
-      } else screen.replaceChildren(h('span', { class: 'cd-empty', text: p.blank ? 'No video on this disc yet.' : C.site.reelLabel }));
+      } else screen.replaceChildren(h('span', { class: 'cd-empty', text: p.link || p.images[0] ? C.site.reelLabel : T('cdEmpty') }));
     }
     // Taking the disc out of the player: it is carried back to its case, and the player is left empty.
     function eject() {
@@ -1738,7 +1746,7 @@
       now = null; clearInterval(tick); setState(false);
       fill.style.width = '0'; title.textContent = ''; cap.textContent = ''; btn.disabled = true;
       screen.style.aspectRatio = '';
-      screen.replaceChildren(h('span', { class: 'cd-empty', text: 'Pick a disc to play.' }));
+      screen.replaceChildren(h('span', { class: 'cd-empty', text: T('cdIdle') }));
       cases.forEach(function (c) { c.removeAttribute('aria-current'); });
       var home = function () { cases[n].classList.remove('out'); busy = false; sfx.slot(); };
       if (!from || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { tray.replaceChildren(); return home(); }
@@ -1778,7 +1786,7 @@
     // Until there are ten real projects, placeholder records fill the shelf so it never looks empty. They are
     // only drawn here, never saved: each real project added in the admin takes the place of one.
     list = list.slice();
-    for (var ph = list.length; ph < 10; ph++) {
+    for (var ph = list.length; ph < 10 && !C.site.seeded; ph++) {
       list.push({ title: 'Project ' + ('0' + (ph + 1)).slice(-2), role: 'UI & UX Design', images: [], link: '',
         description: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.' });
     }
@@ -1829,8 +1837,8 @@
         p.images.length > 1 ? h('div', { class: 'vmore' }, p.images.map(function (r, k) {
           return h('button', { type: 'button', 'aria-label': 'Picture ' + (k + 1) + ' of ' + p.images.length, 'aria-pressed': String(k === 0), onclick: function () { slide(k); } }, img(r, '', ''));
         })) : null,
-        p.images[0] ? h('button', { class: 'btn ghost', type: 'button', text: 'Zoom', onclick: function () { var pic = art.querySelector('img'); if (pic && pic.src) zoomView(pic.src, p.title); } }) : null,
-        p.link ? h('a', { class: 'btn', href: p.link, target: '_blank', rel: 'noopener', text: 'View project' }) : null].filter(Boolean));
+        p.images[0] ? h('button', { class: 'btn ghost', type: 'button', text: T('zoomLabel') || 'Zoom', onclick: function () { var pic = art.querySelector('img'); if (pic && pic.src) zoomView(pic.src, p.title); } }) : null,
+        p.link ? h('a', { class: 'btn', href: p.link, target: '_blank', rel: 'noopener', text: T('viewProject') || 'View project' }) : null].filter(Boolean));
       recs.forEach(function (b, k) { b.classList.toggle('out', k === n); k === n ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); });
       clearTimeout(timer);
       skin.style.background = shade(n);
@@ -1864,7 +1872,7 @@
         slot.classList.remove('out'); slot.removeAttribute('aria-current');
         cur = -1; busy = false;
         stage.classList.add('idle'); now.classList.remove('multi');
-        info.replaceChildren(h('p', { class: 'vhint', text: 'Pick a record from the shelf.' }));
+        info.replaceChildren(h('p', { class: 'vhint', text: T('recIdle') }));
         now.setAttribute('aria-label', 'The stand is empty');
         if (then) then();
       }
@@ -1982,7 +1990,7 @@
           d.head ? h('h3', { text: p.title }) : null,
           d.head && p.role ? h('p', { class: 'role-line', text: p.role }) : null,
           d.text ? h('p', { class: 'body', text: d.text }) : null,
-          d.link ? h('a', { class: 'go', href: p.link, target: '_blank', rel: 'noopener', text: 'View project' }) : null,
+          d.link ? h('a', { class: 'go', href: p.link, target: '_blank', rel: 'noopener', text: T('viewProject') || 'View project' }) : null,
           h('span', { class: 'pnum', text: String(d.n) }));
       };
     }
@@ -2208,6 +2216,7 @@
   // a folder. They are made here, not saved in the admin, and each steps aside if a real project called
   // "test" exists in its category. To remove them: delete this function, its one use below, and assets/test.
   function withTest(c, list) {
+    if (C.site.seeded) return list; // the admin now holds them as real projects, to edit or delete
     if (list.some(function (p) { return (p.title || '').toLowerCase() === 'test'; })) return list;
     function shots(from, to) { var out = []; for (var n = from; n <= to; n++) out.push('assets/test/screen-' + ('0' + n).slice(-2) + '.png'); return out; }
     var piece = { id: 'builtin-test-' + c, category: c, title: 'test', published: true, link: '', role: 'Test piece',
@@ -2233,7 +2242,7 @@
       var body;
       if (c === 'uiux') body = uiux(list);
       else if (c === 'video') body = video(list); // always shows its five cases, filled or not
-      else if (!list.length && c !== 'developer') body = h('p', { class: 'empty', text: 'New work coming soon.' });
+      else if (!list.length && c !== 'developer') body = h('p', { class: 'empty', text: T('emptySection') });
       else body = render[c](list);
       parts.push(h('section', { class: 'section' + (c === 'developer' ? ' dev' : ''), id: c },
         h('h2', { text: s.roles[i] }), body));
@@ -2280,8 +2289,8 @@
     try { if (localStorage.getItem('cookieNote') === '1') return; } catch (e) { return; }
     if (page === 'privacy') return;
     var bar = h('div', { class: 'cookie-note', role: 'region', 'aria-label': 'Cookie notice' },
-      h('p', null, 'This site uses no tracking cookies. It only keeps a few notes in your browser so it works properly. ', h('a', { href: 'privacy.html', text: 'Privacy & cookies' })),
-      h('button', { class: 'btn', type: 'button', text: 'Accept', onclick: function () {
+      h('p', null, T('cookieText') + ' ', h('a', { href: 'privacy.html', text: T('privacyLabel') || 'Privacy & cookies' })),
+      h('button', { class: 'btn', type: 'button', text: T('cookieAccept') || 'Accept', onclick: function () {
         try { localStorage.setItem('cookieNote', '1'); } catch (e) {}
         bar.classList.add('out'); setTimeout(function () { bar.remove(); }, 300);
       } }));
@@ -2310,7 +2319,7 @@
   function chatCard(s, onBack) {
     var owner = s.name || s.cardName, log = h('div', { class: 'chat-log', role: 'log', 'aria-live': 'polite' });
     var chips = h('div', { class: 'chat-chips' });
-    var input = h('input', { type: 'text', 'aria-label': 'Your message', placeholder: 'Type a question', autocomplete: 'off', maxlength: '600' });
+    var input = h('input', { type: 'text', 'aria-label': 'Your message', placeholder: T('chatPlaceholder'), autocomplete: 'off', maxlength: '600' });
     var lines = [], stage = '', lead = {}, started = false;
     // Live chat with the owner. Once a visitor has been put through, what they type goes to the owner (who
     // answers from Admin > Chats) instead of to the bot, and this card asks every few seconds for replies.
@@ -2323,12 +2332,12 @@
         if (j.gone) { endLive('This chat was closed. You can start a new one any time.'); return; }
         seen = j.next;
         var said = j.messages.some(function (m) { return m.w === 'a'; });
-        if (!joined && (j.online || said)) { joined = true; bubble('bot', owner + ' joined the chat.'); } // said once, when they first turn up
+        if (!joined && (j.online || said)) { joined = true; bubble('bot', T('chatJoined', owner)); } // said once, when they first turn up
         j.messages.forEach(function (m) {
           if (m.w === 'a') bubble('human', m.x);
           else if (m.w === 'v') { if (mine > 0) mine--; else if (m.x !== 'Asked to talk to you.') bubble('you', m.x); }
         });
-        status.textContent = j.online ? owner + ' is online' : joined ? owner + ' stepped away. Your messages are kept and will be answered here.' : 'Waiting for ' + owner + ' to join. Keep this page open; you can type in the meantime.';
+        status.textContent = j.online ? T('chatOnline', owner) : joined ? owner + ' stepped away. Your messages are kept and will be answered here.' : T('chatWaiting', owner);
         status.classList.toggle('on', !!j.online);
       }, function () {});
     }
@@ -2347,6 +2356,10 @@
       bot(text);
     }
     var MAIN = ['What do you do?', 'Show me your work', 'Are you available?', 'How do I reach you?', 'Talk to ' + owner];
+    // what each quick reply is called on the button (Admin > Site texts); underneath it still means the same thing
+    var SHOWN = {};
+    SHOWN[MAIN[0]] = T('chatChip1'); SHOWN[MAIN[1]] = T('chatChip2'); SHOWN[MAIN[2]] = T('chatChip3'); SHOWN[MAIN[3]] = T('chatChip4');
+    SHOWN[MAIN[4]] = T('chatTalk', owner); SHOWN['End chat'] = T('chatEnd'); SHOWN['Never mind'] = T('chatNever');
     function count(cat) { return C.projects.filter(function (p) { return p.category === cat && p.published !== false; }).length; }
     function reach() {
       var out = [{ label: 'Email', href: 'mailto:' + s.email }];
@@ -2368,7 +2381,7 @@
       lines.push((who === 'you' ? 'Visitor: ' : who === 'human' ? owner + ': ' : 'Bot: ') + text);
     }
     function setChips(list) {
-      chips.replaceChildren.apply(chips, list.map(function (c) { return h('button', { class: 'chat-chip', type: 'button', text: c, onclick: function () { send(c); } }); }));
+      chips.replaceChildren.apply(chips, list.map(function (c) { return h('button', { class: 'chat-chip', type: 'button', text: SHOWN[c] || c, onclick: function () { send(c, SHOWN[c] || c); } }); }));
     }
     function bot(text, extra) { // a short pause with three dots first, as if it were typing
       var dots = h('div', { class: 'chat-b bot typing', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
@@ -2389,7 +2402,7 @@
       notify(s, { name: 'A visitor', email: '', message: 'Someone on your portfolio asked to talk to you. Open Admin > Chats to join.', subject: 'Someone wants to talk on your portfolio' });
       Store.chat.start({ name: '', email: '', text: '', context: story }).then(function (j) {
         joined = false;
-        bubble('bot', 'You are in the live chat. ' + owner + ' has been told and will join as soon as possible. You can start typing now.');
+        bubble('bot', T('chatConnected', owner));
         connect(j.id, j.next);
       }, ask);
     }
@@ -2437,30 +2450,31 @@
       if (/bye|goodbye|see you/.test(t)) return bot('Thanks for stopping by.');
       bot("I'm not sure about that one. I can pass it to " + owner + ' so you get a proper answer.', { chips: ['Talk to ' + owner, 'What do you do?', 'Show me your work'] });
     }
-    function send(text) {
+    function send(text, shown) {
       text = String(text || '').trim();
       if (!text) return;
+      shown = shown || text; // what is put in the bubble; 	ext is what it means
       input.value = '';
       if (liveId) { // talking to the owner now, not the bot
         if (text === 'End chat') return endLive('Chat ended. ' + owner + ' still has your messages and can reply by email. Anything else I can help with?');
-        bubble('you', text); mine++;
-        Store.chat.send(liveId, text).catch(function (e) {
+        bubble('you', shown); mine++;
+        Store.chat.send(liveId, shown).catch(function (e) {
           mine = Math.max(0, mine - 1);
           if (e && e.status === 404) endLive('This chat was closed. You can start a new one any time.');
           else bubble('bot', "That one didn't send. Check your connection and try again.");
         });
         return;
       }
-      bubble('you', text);
+      bubble('you', shown);
       setChips([]);
       answer(text);
     }
     var card = h('form', { class: 'ccard chatc', novalidate: true, onsubmit: function (e) { e.preventDefault(); send(input.value); } },
       h('div', { class: 'cb-head' },
-        h('span', { class: 'cb-title', text: 'Ask me anything' }),
-        h('button', { class: 'btn ghost chat-back', type: 'button', text: 'Back to card', onclick: onBack })),
+        h('span', { class: 'cb-title', text: T('chatTitle') }),
+        h('button', { class: 'btn ghost chat-back', type: 'button', text: T('chatBack') || 'Back to card', onclick: onBack })),
       status, log, chips,
-      h('div', { class: 'chat-in' }, input, h('button', { class: 'btn', type: 'submit', text: 'Send' })));
+      h('div', { class: 'chat-in' }, input, h('button', { class: 'btn', type: 'submit', text: T('chatSend') || 'Send' })));
     return { el: card, open: function () {
       var kept = '';
       try { kept = sessionStorage.getItem('chatId') || ''; } catch (e) {}
@@ -2490,10 +2504,10 @@
 
   function callingCard(s) {
     var note = h('p', { class: 'note', role: 'status' });
-    var name = h('input', { type: 'text', name: 'name', autocomplete: 'name', placeholder: 'Juan dela Cruz' });
-    var email = h('input', { type: 'email', name: 'email', autocomplete: 'email', placeholder: 'name@company.com' });
-    var msg = h('textarea', { name: 'message', placeholder: 'Tell me about your project' });
-    var turnBtn = h('button', { class: 'btn cc-turn', type: 'button', text: 'Message me', onclick: function () { flip(true); } });
+    var name = h('input', { type: 'text', name: 'name', autocomplete: 'name', placeholder: T('formNamePh') });
+    var email = h('input', { type: 'email', name: 'email', autocomplete: 'email', placeholder: T('formEmailPh') });
+    var msg = h('textarea', { name: 'message', placeholder: T('formMessagePh') });
+    var turnBtn = h('button', { class: 'btn cc-turn', type: 'button', text: T('cardMessageBtn') || 'Message me', onclick: function () { flip(true); } });
 
     var front = h('div', { class: 'ccard front' },
       h('div', { class: 'cc-logo' }, h('img', { src: 'assets/footer-logo.png', alt: 'narsheessho' })),
@@ -2518,18 +2532,18 @@
         notify(s, sent);
         back.reset();
         note.className = 'note';
-        note.textContent = 'Message sent. Thank you.';
+        note.textContent = T('formSent');
         setTimeout(function () { flip(false); note.textContent = ''; }, 1700);
       }, function () {
         note.textContent = "Couldn't send your message. Try again in a moment.";
       });
     } },
       h('div', { class: 'cb-head' }, h('span', { class: 'cb-title', text: s.contactBlurb }), h('img', { src: 'assets/flower.png', alt: '' })),
-      h('div', { class: 'cb-row' }, h('label', { class: 'field' }, 'Name', name), h('label', { class: 'field' }, 'Email', email)),
-      h('label', { class: 'field cb-msg' }, 'Message', msg),
+      h('div', { class: 'cb-row' }, h('label', { class: 'field' }, T('formName') || 'Name', name), h('label', { class: 'field' }, T('formEmail') || 'Email', email)),
+      h('label', { class: 'field cb-msg' }, T('formMessage') || 'Message', msg),
       h('div', { class: 'cb-foot' }, note,
-        h('button', { class: 'btn ghost', type: 'button', text: 'Back', onclick: function () { flip(false); } }),
-        h('button', { class: 'btn', type: 'submit', text: 'Send' })));
+        h('button', { class: 'btn ghost', type: 'button', text: T('formBack') || 'Back', onclick: function () { flip(false); } }),
+        h('button', { class: 'btn', type: 'submit', text: T('formSend') || 'Send' })));
 
     var flipper = h('div', { class: 'flipper' }, front, back);
     var flipped = false, turning = 0, chatting = false, wrap, shuffle = function () {};

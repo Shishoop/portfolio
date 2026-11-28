@@ -158,3 +158,9 @@ label.btn { cursor: pointer; }
 .crop-size { margin: 0; }
 .thumb .ed { position: absolute; left: 4px; bottom: 4px; background: #000; color: #fff; border: 0; font: inherit; font-size: 11px; padding: 3px 7px; cursor: pointer; }
 .thumb .ed:hover { background: #333; }.thumb .ed { left: auto; right: 3px; bottom: 3px; }
+
+/* Site texts: headings between groups of fields */
+.tgroup { margin-top: 26px; padding-top: 18px; border-top: 3px solid #000; }
+.tgroup:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.tgroup h2 { margin: 0 0 4px; }
+.tgroup .note { margin: 0; }

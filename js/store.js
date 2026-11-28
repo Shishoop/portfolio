@@ -36,6 +36,25 @@
         handle: '@narsheessho',
         linkedin: '', facebook: '', instagram: '',
         copyright: 'narciso lontoc 2026©',
+        // Small wordings around the site (Admin > Site texts). Each one can be changed there.
+        navAbout: 'about', navProjects: 'projects', navContact: 'contact',
+        clockLabel: 'current time:',
+        introHellos: 'Hello, Hola, Bonjour, こんにちは, Hallo, 안녕하세요, Olá, 你好, Kumusta, Mabuhay',
+        emptySection: 'New work coming soon.',
+        sdCardLabel: '(Graphics.->)', sdCaseLabel: 'SD CARDS',
+        cdIdle: 'Pick a disc to play.', cdEmpty: 'No video on this disc yet.',
+        recIdle: 'Pick a record from the shelf.', zoomLabel: 'Zoom', viewProject: 'View project',
+        cardMessageBtn: 'Message me',
+        formName: 'Name', formEmail: 'Email', formMessage: 'Message',
+        formNamePh: 'Juan dela Cruz', formEmailPh: 'name@company.com', formMessagePh: 'Tell me about your project',
+        formSend: 'Send', formBack: 'Back', formSent: 'Message sent. Thank you.',
+        chatTitle: 'Ask me anything', chatBack: 'Back to card', chatPlaceholder: 'Type a question', chatSend: 'Send',
+        chatChip1: 'What do you do?', chatChip2: 'Show me your work', chatChip3: 'Are you available?', chatChip4: 'How do I reach you?',
+        chatTalk: 'Talk to {name}', chatEnd: 'End chat', chatNever: 'Never mind',
+        chatConnected: 'You are in the live chat. {name} has been told and will join as soon as possible. You can start typing now.',
+        chatJoined: '{name} joined the chat.', chatWaiting: 'Waiting for {name} to join. Keep this page open; you can type in the meantime.', chatOnline: '{name} is online',
+        cookieText: 'This site uses no tracking cookies. It only keeps a few notes in your browser so it works properly.', cookieAccept: 'Accept', privacyLabel: 'Privacy & cookies',
+        seeded: false,       // true once the admin has turned the built-in placeholders into real, editable projects
         // Look and sound (Admin > Look & sound). Times are in seconds.
         tubeName: '',        // the name written in liquid at the top left; blank uses the calling card name
         showName: true,      // write the name in liquid when the visitor scrolls down

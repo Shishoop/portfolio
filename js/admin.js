@@ -137,7 +137,7 @@
     var desc = h('textarea', { placeholder: 'What the project was and what you did' });
     desc.value = p.description;
     var linkLabel = h('span');
-    var link = h('input', { type: 'url', value: p.link, placeholder: 'https://' });
+    var link = h('input', { type: 'text', inputmode: 'url', value: p.link, placeholder: 'https://' });
     var published = h('input', { type: 'checkbox' });
     published.checked = p.published;
     var colorLabel = h('span'), colorHint = h('span');
@@ -200,7 +200,7 @@
     var form = h('form', { class: 'win edit', novalidate: true, onsubmit: function (e) {
       e.preventDefault();
       if (!title.value.trim()) { note.textContent = 'Give the project a title.'; title.focus(); return; }
-      if (link.value.trim() && !/^https?:\/\//i.test(link.value.trim())) { note.textContent = 'Links need to start with https://'; link.focus(); return; }
+      if (link.value.trim() && !/^(https?:\/\/|assets\/)/i.test(link.value.trim())) { note.textContent = 'Links need to start with https://'; link.focus(); return; } // (a file that ships with the site, under assets/, is fine too)
       p.title = title.value.trim(); p.role = role.value.trim(); p.color = custom.checked ? color.value : ''; p.category = category.value; p.description = desc.value.trim();
       p.link = link.value.trim(); p.published = published.checked;
       if (isNew) C.projects.push(p);
@@ -386,12 +386,14 @@
     var form = h('form', { class: 'form wide', onsubmit: function (e) {
       e.preventDefault();
       fields.forEach(function (f) {
+        if (f[0] === '#') return; // a heading, not a field
         var v = inputs[f[0]].value.trim();
-        if (f[0].indexOf('role') === 0) C.site.roles[+f[0].slice(4)] = v; else C.site[f[0]] = v;
+        if (/^role\d$/.test(f[0])) C.site.roles[+f[0].slice(4)] = v; else C.site[f[0]] = v;
       });
       persist();
     } }, fields.map(function (f) {
-      var val = f[0].indexOf('role') === 0 ? C.site.roles[+f[0].slice(4)] : C.site[f[0]];
+      if (f[0] === '#') return h('div', { class: 'tgroup' }, h('h2', { text: f[1] }), f[2] ? h('p', { class: 'note', text: f[2] }) : null);
+      var val = /^role\d$/.test(f[0]) ? C.site.roles[+f[0].slice(4)] : C.site[f[0]];
       var el = f[2] === 'long' ? h('textarea') : h('input', { type: f[2] || 'text' });
       el.value = val || '';
       inputs[f[0]] = el;
@@ -430,12 +432,32 @@
     }
     draw();
     return textForm('Site texts', [
-      ['introWord', 'Intro word'],
+      ['#', 'Cover and menu'],
+      ['navAbout', 'Menu: About'], ['navProjects', 'Menu: Projects'], ['navContact', 'Menu: Contact'],
+      ['clockLabel', 'Words before the clock'],
       ['role0', 'Role 1 (black)'], ['role1', 'Role 2 (dark gray)'], ['role2', 'Role 3 (mid gray)'], ['role3', 'Role 4 (light gray)'],
+      ['introWord', 'Intro word (the older intro)'], ['introHellos', 'Its greetings, separated by commas', 'long'],
+      ['#', 'About'],
       ['marquee', 'Marquee text'],
-      ['greeting', 'Greeting, line 1'], ['name', 'Your name inside that line (clicking it opens the admin)'], ['greetingLead', 'Greeting, line 2'], ['greetingRole', 'Greeting, bold role'],
+      ['greeting', 'Greeting, line 1'], ['name', 'Your name inside that line (clicking it opens the admin; the chat also uses it)'], ['greetingLead', 'Greeting, line 2'], ['greetingRole', 'Greeting, bold role'],
       ['bio', 'Bio', 'long'], ['whatElse', '"What else" link'],
-      ['projectsTitle', 'Projects page title'], ['reelLabel', 'Demo reel placeholder'], ['copyright', 'Footer copyright']
+      ['#', 'Projects', 'The section headings are the four roles above.'],
+      ['projectsTitle', 'Projects cover title'], ['emptySection', 'Shown in a section with no work yet'],
+      ['sdCardLabel', 'Graphic: words on each SD card'], ['sdCaseLabel', 'Graphic: label on the card case'],
+      ['reelLabel', 'Video: shown while a disc has no picture'], ['cdEmpty', 'Video: a disc with no video'], ['cdIdle', 'Video: nothing in the player'],
+      ['recIdle', 'UI & UX: no record on the stand'], ['zoomLabel', 'Zoom button'], ['viewProject', 'Link to a project'],
+      ['#', 'Contact card and message form', 'The heading, card name and intro are under Contact info.'],
+      ['cardMessageBtn', 'Button that turns the card over'],
+      ['formName', 'Form: name label'], ['formNamePh', 'Form: name example'], ['formEmail', 'Form: email label'], ['formEmailPh', 'Form: email example'],
+      ['formMessage', 'Form: message label'], ['formMessagePh', 'Form: message example'],
+      ['formSend', 'Form: send button'], ['formBack', 'Form: back button'], ['formSent', 'Form: after sending'],
+      ['#', 'Chat', 'Write {name} where your name should appear. The opening line is under Look & sound.'],
+      ['chatTitle', 'Title'], ['chatPlaceholder', 'Words in the typing box'], ['chatSend', 'Send button'], ['chatBack', 'Back button'],
+      ['chatChip1', 'Quick reply: what you do'], ['chatChip2', 'Quick reply: your work'], ['chatChip3', 'Quick reply: availability'], ['chatChip4', 'Quick reply: how to reach you'],
+      ['chatTalk', 'Quick reply: talk to you'], ['chatEnd', 'Quick reply: end the chat'], ['chatNever', 'Quick reply: never mind'],
+      ['chatConnected', 'Live chat: on connecting', 'long'], ['chatWaiting', 'Live chat: while waiting for you'], ['chatJoined', 'Live chat: when you join'], ['chatOnline', 'Live chat: you are online'],
+      ['#', 'Footer and cookie notice'],
+      ['copyright', 'Footer copyright'], ['privacyLabel', 'Link to the privacy page'], ['cookieText', 'Cookie notice', 'long'], ['cookieAccept', 'Cookie notice button']
     ], h('div', { class: 'field' }, 'Portrait', box));
   }
 
@@ -708,7 +730,42 @@
         h('div', { class: 'actions left' }, h('button', { class: 'btn', type: 'submit', text: 'Change password' }))));
   }
 
-  function boot() { Store.load().then(function (c) { C = c; render(); }); }
+  // Until now the site drew its own placeholders (ten records, five discs, a test piece in every section)
+  // that the admin could not see. The first time the admin opens after this change, they are written into
+  // Projects as real ones, so each can be renamed, filled, reordered or deleted like any other. From then on
+  // the site draws nothing of its own: what is in Projects is what shows.
+  function seed() {
+    if (C.site.seeded) return false;
+    var LOREM = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.';
+    function of(cat) { return C.projects.filter(function (p) { return p.category === cat; }); }
+    function shots(a, b) { var out = []; for (var n = a; n <= b; n++) out.push('assets/test/screen-' + ('0' + n).slice(-2) + '.png'); return out; }
+    function make(cat, title, extra) {
+      var p = { id: Store.uid(), category: cat, title: title, description: '', images: [], link: '', published: true };
+      for (var k in extra || {}) p[k] = extra[k];
+      return p;
+    }
+    var n;
+    for (n = of('uiux').length; n < 10; n++) C.projects.push(make('uiux', 'Project ' + ('0' + (n + 1)).slice(-2), { role: 'UI & UX Design', description: LOREM }));
+    for (n = of('video').length; n < 5; n++) C.projects.push(make('video', 'Video 0' + (n + 1)));
+    // the test piece in each section goes first in that section
+    [['graphic', { images: shots(1, 1) }], ['video', { link: 'assets/test/clip.webm' }], ['uiux', { images: shots(1, 10), role: 'Test piece' }], ['developer', { images: shots(5, 7), role: 'Test piece' }]].forEach(function (t) {
+      if (of(t[0]).some(function (p) { return (p.title || '').toLowerCase() === 'test'; })) return;
+      t[1].description = 'A test piece, here to try this section out. Edit it or delete it.';
+      var piece = make(t[0], 'test', t[1]), at = -1;
+      C.projects.forEach(function (p, i) { if (at < 0 && p.category === t[0]) at = i; });
+      if (at < 0) C.projects.push(piece); else C.projects.splice(at, 0, piece);
+    });
+    C.site.seeded = true;
+    return true;
+  }
+  function boot() {
+    Store.load().then(function (c) {
+      C = c;
+      var added = seed();
+      render();
+      if (added) persist('The placeholders are now in Projects, ready to edit').catch(function () { C.site.seeded = false; });
+    });
+  }
   function start() {
     Store.hasPassword().then(function (has) {
       if (has && Store.signedIn()) boot(); else auth(has);
