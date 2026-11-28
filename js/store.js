@@ -43,7 +43,10 @@
         pourIn: 1.5, pourOut: 1.5, nameIn: 1.5, nameOut: 0.7,
         nameEarly: true,     // start spelling the name while the ink is still pouring
         liquidOn: true, liquidSize: 1, liquidSpeed: 1, liquidTilt: true,
-        introOn: true,
+        introOn: true, introStyle: 'liquid',   // 'liquid' (a loading circle of liquid) or 'word' (the word to click)
+        sdColor: '#c9c9c9',  // the colour of the SD cards in Graphic Designer (a project's own colour wins)
+        cursorOn: true,      // the liquid drop cursor on computers and the water splash on click or tap
+        notifyEmail: '',     // where an email is sent when someone writes or starts a chat (blank: no email)
         chatOn: true, chatHello: '',   // the chat card in Contact, and its opening line (blank uses the built-in one)
         navSide: 'bottom',   // on phones: 'bottom' (along the bottom) or 'right' (standing down the right side)
         song: null, songVolume: 0.8, songBeat: 1
@@ -354,6 +357,31 @@
     ready: function () { return mode; },
     signedIn: function () { return isRemote ? tokenValid() : Local.signedIn(); },
     signOut: function () { sessionStorage.removeItem(TOKEN); Local.signOut(); },
+    // Live chat (api/chat.js). Works the same whether the rest of the site is saved online or in this browser.
+    chat: (function () {
+      function call(path, opts) {
+        opts = opts || {}; opts.headers = opts.headers || {};
+        if (token()) opts.headers.Authorization = 'Bearer ' + token();
+        return fetch('/api/chat' + path, opts).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (data) {
+            if (r.ok) return data;
+            var err = new Error(data.error || 'Request failed'); err.status = r.status; throw err;
+          });
+        });
+      }
+      function post(body) { return call('', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+      var live;
+      return {
+        status: function () { if (!live) live = call('').then(function (j) { return !!j.live; }, function () { return false; }); return live; },
+        start: function (lead) { return post({ action: 'start', name: lead.name, email: lead.email, text: lead.text, context: lead.context }); },
+        send: function (id, text) { return post({ action: 'send', id: id, text: text }); },
+        poll: function (id, after) { return call('?id=' + id + '&after=' + (after || 0) + '&t=' + Date.now()); },
+        list: function () { return call('?list=1&t=' + Date.now()); },
+        thread: function (id, after) { return call('?admin=1&id=' + id + '&after=' + (after || 0) + '&t=' + Date.now()); },
+        reply: function (id, text) { return post({ action: 'reply', id: id, text: text }); },
+        remove: function (id) { return call('?id=' + id, { method: 'DELETE' }); }
+      };
+    })(),
     // The address of a saved song, ready to play: its pieces are fetched and joined into one file.
     songUrl: function (song) {
       if (!song || !song.parts || !song.parts.length) return Promise.resolve('');

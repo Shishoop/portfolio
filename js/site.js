@@ -1138,10 +1138,26 @@
       o.connect(g); g.connect(c.destination);
       o.start(t); o.stop(t + dur + 0.02);
     }
+    // a tiny burst of hiss, which is what gives a click its "snap"
+    function hiss(dur, vol) {
+      var c = ac();
+      if (!c) return;
+      var n = Math.max(1, Math.floor(c.sampleRate * dur)), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+      for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      var src = c.createBufferSource(), g = c.createGain(), hp = c.createBiquadFilter();
+      hp.type = 'highpass'; hp.frequency.value = 2600;
+      src.buffer = buf; g.gain.value = vol;
+      src.connect(hp); hp.connect(g); g.connect(c.destination);
+      src.start();
+    }
     var NOTES = [392, 440, 494, 587, 659, 784, 880, 988, 1175, 1319];
     return {
+      // an SD card snapping into its slot: a hard, bright snap with almost no tail
+      snap: function () { hiss(0.022, 0.5); tone(3200, 1400, 0.014, 0.16, 'square'); setTimeout(function () { hiss(0.012, 0.22); tone(210, 120, 0.03, 0.1, 'square'); }, 34); },
       // a short pixel-style blip for links and buttons
       click: function () { tone(740, 430, 0.07, 0.05, 'square'); },
+      // something seating in a slot: a sharp tick, then the lower clack of it locking
+      slot: function () { tone(1500, 500, 0.03, 0.09, 'square'); setTimeout(function () { tone(260, 110, 0.07, 0.11, 'square'); }, 55); },
       // each hello is one note, climbing a scale
       hello: function (n) { tone(NOTES[n % NOTES.length], 0, 0.14, 0.08, 'triangle'); }
     };
@@ -1229,11 +1245,138 @@
     setTimeout(load, 2500); // fetch the song quietly once the page has settled, so the first tap plays at once
   }
 
+  // The zoom viewer. Clicking a picture in the work or the About section opens it over the page, as large as
+  // the screen allows. From there: scroll or pinch to zoom, drag to move around, double click or double tap to
+  // jump in and out, and the buttons do the same for anyone who prefers them. Esc, the cross, or a click on
+  // the empty space closes it.
+  function zoomView(src, alt) {
+    var pic = h('img', { src: src, alt: alt || '', draggable: 'false' });
+    var stage = h('div', { class: 'zoom-stage' }, pic);
+    var scale = 1, x = 0, y = 0, MAX = 6, pts = {}, grip = null, moved = false, lastTap = 0, opener = document.activeElement;
+    var pct = h('span', { class: 'zoom-pct', text: '100%' });
+    function limit() {
+      var r = stage.getBoundingClientRect(), w = pic.offsetWidth * scale, hh = pic.offsetHeight * scale;
+      var mx = Math.max(0, (w - r.width) / 2), my = Math.max(0, (hh - r.height) / 2);
+      x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y));
+    }
+    function paint(smooth) {
+      limit();
+      pic.style.transition = smooth ? 'transform .25s cubic-bezier(.2, .8, .2, 1)' : 'none';
+      pic.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + scale.toFixed(3) + ')';
+      pct.textContent = Math.round(scale * 100) + '%';
+      stage.classList.toggle('in', scale > 1.01);
+    }
+    function zoomTo(next, cx, cy, smooth) { // keeps the point under (cx, cy) where it is while the size changes
+      next = Math.max(1, Math.min(MAX, next));
+      var r = stage.getBoundingClientRect(), px = (cx === undefined ? r.left + r.width / 2 : cx) - (r.left + r.width / 2), py = (cy === undefined ? r.top + r.height / 2 : cy) - (r.top + r.height / 2);
+      x = px - (px - x) * next / scale; y = py - (py - y) * next / scale;
+      scale = next;
+      if (scale === 1) x = y = 0;
+      paint(smooth);
+    }
+    function close() {
+      document.removeEventListener('keydown', key);
+      box.remove();
+      document.documentElement.classList.remove('zooming');
+      if (opener && opener.focus) opener.focus({ preventScroll: true });
+    }
+    function key(e) {
+      if (e.key === 'Escape') close();
+      else if (e.key === '+' || e.key === '=') zoomTo(scale * 1.4, undefined, undefined, true);
+      else if (e.key === '-') zoomTo(scale / 1.4, undefined, undefined, true);
+      else if (e.key === '0') zoomTo(1, undefined, undefined, true);
+    }
+    var shut = h('button', { type: 'button', class: 'zoom-btn', 'aria-label': 'Close', text: '✕', onclick: close });
+    var box = h('div', { class: 'zoom', role: 'dialog', 'aria-modal': 'true', 'aria-label': (alt || 'Picture') + ', zoom view' },
+      stage,
+      h('div', { class: 'zoom-bar' },
+        h('button', { type: 'button', class: 'zoom-btn', 'aria-label': 'Zoom out', text: '−', onclick: function () { zoomTo(scale / 1.5, undefined, undefined, true); } }),
+        pct,
+        h('button', { type: 'button', class: 'zoom-btn', 'aria-label': 'Zoom in', text: '+', onclick: function () { zoomTo(scale * 1.5, undefined, undefined, true); } }),
+        h('button', { type: 'button', class: 'zoom-btn wide', text: 'Fit', onclick: function () { zoomTo(1, undefined, undefined, true); } }),
+        shut));
+    stage.addEventListener('wheel', function (e) { e.preventDefault(); zoomTo(scale * (e.deltaY < 0 ? 1.18 : 1 / 1.18), e.clientX, e.clientY); }, { passive: false });
+    stage.addEventListener('pointerdown', function (e) {
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+      var ids = Object.keys(pts);
+      moved = false;
+      if (ids.length === 1) grip = { x: e.clientX - x, y: e.clientY - y };
+      else if (ids.length === 2) { var a = pts[ids[0]], b = pts[ids[1]]; grip = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: scale }; }
+    });
+    stage.addEventListener('pointermove', function (e) {
+      if (!pts[e.pointerId]) return;
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(pts);
+      if (ids.length === 2 && grip && grip.d) { // two fingers: pinch
+        var a = pts[ids[0]], b = pts[ids[1]];
+        moved = true;
+        zoomTo(grip.s * Math.hypot(a.x - b.x, a.y - b.y) / grip.d, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      } else if (ids.length === 1 && grip && grip.d === undefined) {
+        if (Math.abs(e.clientX - x - grip.x) + Math.abs(e.clientY - y - grip.y) > 4) moved = true;
+        if (scale > 1) { x = e.clientX - grip.x; y = e.clientY - grip.y; paint(); }
+      }
+    });
+    function up(e) {
+      var was = Object.keys(pts).length;
+      delete pts[e.pointerId];
+      var left = Object.keys(pts);
+      if (left.length === 1) grip = { x: pts[left[0]].x - x, y: pts[left[0]].y - y }; else if (!left.length) grip = null;
+      if (was !== 1 || moved || e.type === 'pointercancel') return;
+      var now = Date.now();
+      if (now - lastTap < 320) { lastTap = 0; zoomTo(scale > 1.01 ? 1 : 2.5, e.clientX, e.clientY, true); return; } // double tap or double click
+      lastTap = now;
+      if (e.target === stage && scale <= 1.01) setTimeout(function () { if (lastTap === now) close(); }, 330); // a single click on the empty space
+    }
+    stage.addEventListener('pointerup', up);
+    stage.addEventListener('pointercancel', up);
+    window.addEventListener('resize', function () { if (box.isConnected) paint(); });
+    document.addEventListener('keydown', key);
+    document.documentElement.classList.add('zooming');
+    document.body.appendChild(box);
+    shut.focus({ preventScroll: true });
+  }
+  // any picture in the work, the About section or an open project can be zoomed, unless it is itself a button or link
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || t.tagName !== 'IMG' || !t.src || !t.closest) return;
+    if (!t.closest('.section, .about, .overlay') || t.closest('button, a, .vnow, .tools-flow, .zoom')) return;
+    zoomView(t.currentSrc || t.src, t.alt);
+  });
+
+  // The loading circle: a ring of black liquid that keeps chasing itself round, shown while the site's
+  // content is being fetched on a first visit. A big drop leads and smaller ones follow, merging where they
+  // touch. It is put up the moment this script starts and taken down once the page has been built.
+  var spinner = null, spinAt = 0;
+  function showSpinner() {
+    var ring = h('div', { class: 'spin', 'aria-hidden': 'true' }, [0, 1, 2, 3, 4, 5, 6].map(function (n) { return h('i', { style: '--n:' + n }); }));
+    var svg = h('div', { style: 'position:absolute;width:0;height:0;overflow:hidden' });
+    svg.innerHTML = '<svg width="0" height="0"><filter id="goo-spin"><feGaussianBlur in="SourceGraphic" stdDeviation="5"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10"/></filter></svg>';
+    spinner = h('div', { class: 'loading-screen', role: 'status', 'aria-label': 'Loading' }, svg, ring);
+    spinAt = performance.now();
+    document.body.appendChild(spinner);
+  }
+  // Takes the circle down. `least` is how long it should have been on screen at minimum (so it is seen, not
+  // flashed); `then` runs as it starts to fade.
+  function endSpinner(least, then) {
+    var el = spinner;
+    spinner = null;
+    if (!el) { if (then) then(); return; }
+    setTimeout(function () {
+      el.classList.add('gone');
+      if (then) then();
+      setTimeout(function () { el.remove(); }, 520);
+    }, Math.max(0, least - (performance.now() - spinAt)));
+  }
+
   var HELLOS = ['Hello', 'Hola', 'Bonjour', 'こんにちは', 'Hallo', '안녕하세요', 'Olá', '你好', 'Kumusta', 'Mabuhay'];
   function home() {
     var s = C.site;
     var seen = sessionStorage.getItem('introSeen'), flow;
     if (s.introOn === false) { seen = '1'; sessionStorage.setItem('introSeen', '1'); }
+    // which intro: the liquid loading circle shows by itself; the older one is a word to click
+    var loader = !seen && s.introStyle !== 'word';
+    if (loader) sessionStorage.setItem('introSeen', '1');
     if (!sessionStorage.getItem('introSeen')) {
       var intro = h('div', { class: 'intro', role: 'button', tabindex: '0', 'aria-label': 'Enter site' }, h('span', { text: s.introWord }));
       var leave = function (e) {
@@ -1292,7 +1435,8 @@
     // arriving with a section in the address (from an old link, or the privacy page): go straight down to it
     if (location.hash.length > 1) setTimeout(function () { var sec = document.getElementById(location.hash.slice(1)); if (sec) sec.scrollIntoView(); }, 120);
     var fluid = liquid(hero, hero.querySelector('.mark'));
-    if (seen) { flow.start(); fluid.assemble(); }
+    if (loader) endSpinner(1500, function () { flow.start(); fluid.assemble(); });
+    else { endSpinner(0); if (seen) { flow.start(); fluid.assemble(); } }
   }
 
   /* ---------- about ---------- */
@@ -1305,28 +1449,182 @@
     return C.projects.filter(function (p) { return p.category === cat && p.published; });
   }
 
-  function graphic(list) {
-    var i = 0;
-    var stage = h('div', { class: 'stage' });
-    var cap = h('div', { class: 'caption' });
-    var thumbs = h('div', { class: 'thumbs' }, list.map(function (p, n) {
-      return h('button', { 'aria-label': p.title || 'Project ' + (n + 1), onclick: function () { show(n); } }, p.images[0] ? img(p.images[0], '', '') : null);
-    }));
-    function show(n) {
-      i = (n + list.length) % list.length;
-      var p = list[i];
-      stage.replaceChildren(p.images[0] ? img(p.images[0], 'swap', p.title) : '');
-      cap.replaceChildren(h('h3', { class: 'swap', text: p.title }), h('p', { class: 'swap', text: p.description }));
-      Array.prototype.forEach.call(thumbs.children, function (b, n2) { n2 === i ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); });
+  // Small pictures made of squares, like the arrows: rows of '#' and '.'.
+  function pixels(rows, cls) {
+    var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + rows[0].length + ' ' + rows.length); svg.setAttribute('shape-rendering', 'crispEdges'); svg.setAttribute('aria-hidden', 'true');
+    if (cls) svg.setAttribute('class', cls);
+    rows.forEach(function (row, y) {
+      for (var x = 0; x < row.length; x++) if (row[x] === '#') {
+        var r = document.createElementNS(NS, 'rect');
+        r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', 1); r.setAttribute('height', 1); r.setAttribute('fill', 'currentColor');
+        svg.appendChild(r);
+      }
+    });
+    return svg;
+  }
+  // black or white, whichever reads better on a colour
+  function inkOn(hex) {
+    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+    if (!m) return '#000';
+    return (parseInt(m[1], 16) * 299 + parseInt(m[2], 16) * 587 + parseInt(m[3], 16) * 114) / 1000 > 140 ? '#000' : '#fff';
+  }
+  // Carries a copy of `el` across the screen from where it is to the box `to`, then calls `done`.
+  function fly(el, to, ms, done, how) {
+    how = how || {};
+    var from = el.getBoundingClientRect(), ghost = el.cloneNode(true);
+    ghost.removeAttribute('id');
+    ghost.style.cssText = 'position:fixed;left:' + from.left + 'px;top:' + from.top + 'px;width:' + from.width + 'px;height:' + from.height + 'px;margin:0;z-index:47;pointer-events:none;visibility:visible;transform-origin:0 0';
+    document.body.appendChild(ghost);
+    var end = function () { ghost.remove(); if (done) done(); done = null; };
+    if (!ghost.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return end();
+    // it is lifted off, swings across in a shallow arc (turning, if asked to), and is set down
+    var dx = to.left - from.left, dy = to.top - from.top, sx = to.width / from.width, sy = to.height / from.height, lift = how.lift === undefined ? 34 : how.lift, spin = how.spin || 0, tilt = how.tilt || 0;
+    ghost.animate([
+      { transform: 'translate(0px, 0px) scale(1, 1) rotate(0deg)' },
+      { transform: 'translate(' + (dx * 0.5) + 'px,' + (dy * 0.5 - lift) + 'px) scale(' + ((1 + sx) / 2 * 1.07) + ',' + ((1 + sy) / 2 * 1.07) + ') rotate(' + (spin * 0.5 + tilt) + 'deg)', offset: 0.5 },
+      { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ') rotate(' + spin + 'deg)' }],
+      { duration: ms, easing: 'cubic-bezier(.45, .05, .25, 1)', fill: 'both' }).onfinish = end;
+    setTimeout(end, ms + 400);
+  }
+
+  // Keeps a grid a full rectangle: whenever its last row would be short, blank places (made by `blank`) are
+  // added to finish it. It checks again whenever the grid changes width, since that changes how many fit in a row.
+  function squareUp(grid, blank) {
+    function fit() {
+      var cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+      var real = grid.querySelectorAll(':scope > li:not(.pad)').length, pads = grid.querySelectorAll(':scope > li.pad');
+      var need = (cols - real % cols) % cols, i;
+      for (i = pads.length; i < need; i++) grid.appendChild(blank());
+      for (i = pads.length - 1; i >= need; i--) pads[i].remove();
     }
-    show(0);
-    return h('div', { class: 'gd' },
-      h('div', { class: 'viewer' },
-        h('button', { class: 'chev', 'aria-label': 'Previous', onclick: function () { show(i - 1); } }, UI.arrow('left')),
-        stage,
-        h('button', { class: 'chev', 'aria-label': 'Next', onclick: function () { show(i + 1); } }, UI.arrow('right')),
-        cap),
-      thumbs);
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(grid);
+    else { window.addEventListener('resize', fit); setTimeout(fit, 0); }
+  }
+
+  // Graphic design is kept on SD cards. Each piece is a card with the design showing on its label. Pick one
+  // and it is carried to the display, a black-framed screen, and pushed up into the slot under it until only
+  // half the card is left showing; the screen then shows the design. The card's colour comes from the
+  // project's own colour if it has one, otherwise from Admin > Look & sound.
+  function graphic(list) {
+    var GREYS = ['#1c1c1c', '#474747', '#6f6f6f', '#8a8a8a', '#b0b0b0', '#d4d4d4']; // each card takes the next grey, unless its project has a colour of its own
+    var cur = -1, busy = false;
+    function card(p, n, tag) {
+      var col = p.color || GREYS[n % GREYS.length], ink = inkOn(col);
+      return h(tag, { class: 'sd', style: '--sd:' + col + ';--sdi:' + ink, type: tag === 'button' ? 'button' : null, 'aria-label': tag === 'button' ? 'Show ' + (p.title || 'piece ' + (n + 1)) : null },
+        h('span', { class: 'sd-top' }, h('b', { text: '(Graphics.->)' }), h('i', { text: (n < 9 ? '0' : '') + (n + 1) })),
+        h('span', { class: 'sd-lock' }),
+        h('span', { class: 'sd-label' }, p.images[0] ? img(p.images[0], '', '') : h('em', { text: p.title || '' })),
+        h('span', { class: 'sd-grip' }));
+    }
+    var screen = h('div', { class: 'sd-screen' }), slot = h('div', { class: 'sd-slot' });
+    var name = h('h3', { class: 'sd-name' }), note = h('p', { class: 'sd-note' });
+    var tray = h('ul', { class: 'sd-tray' }, list.map(function (p, n) { return h('li', null, card(p, n, 'button')); }));
+    var cards = Array.prototype.map.call(tray.children, function (li) { return li.firstChild; });
+    squareUp(tray, function () { return h('li', { class: 'pad', 'aria-hidden': 'true' }); }); // spare slots, so the case is always a full block
+    // The display is the back of a small digital camera, drawn in line: its screen, and a strip of controls
+    // (a row of marks, two buttons, a lamp, a speaker grille and a dial). It is held upright for tall pictures
+    // and turned on its side for wide ones, and the screen takes the picture's own shape either way.
+    // Its back is laid out like a compact camera's: the screen with shooting details over the picture, and to
+    // one side two round buttons, the control wheel, and a playback and a menu button. The wheel works: its
+    // left and right (or up and down) step to the previous and next picture, turning the mouse wheel over it
+    // does the same, and SET in the middle opens the picture in the zoom viewer.
+    var count = h('span', { class: 'hud-n' }), hudTimer = 0;
+    var hud = h('div', { class: 'cam-hud', 'aria-hidden': 'true' },
+      h('div', { class: 'hud-row' }, h('span', { class: 'hud-av', text: 'Av' }), count, h('span', { class: 'hud-batt' }, h('i'), h('i'), h('i')), h('span', { class: 'hud-box', text: 'Q' })),
+      h('div', { class: 'hud-row foot' }, h('span', { class: 'hud-box soft', text: 'F1.8' }), h('span', { class: 'hud-scale', text: '-3..2..1..0..1..2..+3' }), h('span', { class: 'hud-box', text: 'ISO AUTO' })));
+    var camScreen = h('div', { class: 'cam-screen' }, screen, hud);
+    function step(by) { return function () { show(cur + by); }; }
+    var dial = h('div', { class: 'cam-dial', role: 'group', 'aria-label': 'Control wheel' },
+      h('button', { type: 'button', class: 'dz up', 'aria-label': 'Previous picture', onclick: step(-1) }),
+      h('button', { type: 'button', class: 'dz down', 'aria-label': 'Next picture', onclick: step(1) }),
+      h('button', { type: 'button', class: 'dz left', 'aria-label': 'Previous picture', onclick: step(-1) }, UI.arrow('left')),
+      h('button', { type: 'button', class: 'dz right', 'aria-label': 'Next picture', onclick: step(1) }, UI.arrow('right')),
+      h('button', { type: 'button', class: 'dz set', 'aria-label': 'Open this picture larger', text: 'SET', onclick: function () { var pic = screen.querySelector('img'); if (pic && pic.src) zoomView(pic.src, pic.alt); } }));
+    var wheelAt = 0;
+    dial.addEventListener('wheel', function (e) { // rolling the mouse wheel over it turns it
+      e.preventDefault();
+      var t = Date.now();
+      if (t - wheelAt < 320) return;
+      wheelAt = t; show(cur + (e.deltaY > 0 || e.deltaX > 0 ? 1 : -1));
+    }, { passive: false });
+    var frame = h('div', { class: 'sd-frame cam port' }, camScreen,
+      h('div', { class: 'cam-ctl' },
+        h('span', { class: 'cam-keys', 'aria-hidden': 'true' }, h('i', { class: 'cam-key star', text: '✱' }), h('i', { class: 'cam-key rec' })),
+        dial,
+        h('span', { class: 'cam-keys' },
+          h('button', { type: 'button', class: 'cam-key play', 'aria-label': 'Next picture', onclick: step(1) }, pixels(['#....', '##...', '###..', '####.', '###..', '##...', '#....'])),
+          h('button', { type: 'button', class: 'cam-key menu', text: 'MENU', onclick: function () { var box = tray.closest('.sd-case'); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }))));
+    var wide = false, first = true;
+    function shape(w, hh) {
+      var r = Math.max(0.5, Math.min(2.2, w && hh ? w / hh : 0.75)), now = r >= 1.05;
+      camScreen.style.aspectRatio = String(r);
+      frame.style.setProperty('--r', r.toFixed(3));
+      var holder = frame.closest ? frame.closest('.sd-view') : null;
+      if (holder) { holder.style.setProperty('--r', r.toFixed(3)); holder.classList.toggle('wide', now); }
+      else setTimeout(function () { var v = frame.closest('.sd-view'); if (v) { v.style.setProperty('--r', r.toFixed(3)); v.classList.toggle('wide', wide); } }, 0); // not on the page yet
+      if (now !== wide) {
+        wide = now;
+        frame.classList.toggle('land', wide); frame.classList.toggle('port', !wide);
+        if (!first && frame.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) // the camera is turned in the hand
+          frame.animate([{ transform: 'rotate(' + (wide ? -90 : 90) + 'deg) scale(.72)' }, { transform: 'rotate(' + (wide ? 4 : -4) + 'deg) scale(1.01)', offset: 0.78 }, { transform: 'none' }], { duration: 640, easing: 'cubic-bezier(.3, .1, .2, 1)' });
+      }
+      first = false;
+    }
+    function display(n) {
+      var p = list[n];
+      if (p.images[0]) {
+        var pic = img(p.images[0], 'sd-pic', p.title), ready = function () { shape(pic.naturalWidth, pic.naturalHeight); pic.classList.add('in'); };
+        pic.loading = 'eager';
+        pic.addEventListener('load', ready);
+        screen.replaceChildren(pic);
+        if (pic.complete && pic.naturalWidth) ready();
+      } else { shape(3, 4); screen.replaceChildren(h('span', { class: 'sd-blank', text: p.title || '' })); }
+      name.textContent = p.title || '';
+      note.textContent = p.description || '';
+      count.textContent = '[' + (n < 9 ? '0' : '') + (n + 1) + '/' + (list.length < 10 ? '0' : '') + list.length + ']';
+      camScreen.classList.add('hud-on'); // the shooting details show for a moment, then clear off the picture
+      clearTimeout(hudTimer); hudTimer = setTimeout(function () { camScreen.classList.remove('hud-on'); }, 2800);
+    }
+    function show(n, instant) {
+      n = (n + list.length) % list.length;
+      if (busy || n === cur) return;
+      var p = list[n], was = cur, docked = card(p, n, 'span'), old = slot.firstChild;
+      cur = n;
+      if (was >= 0) cards[was].classList.remove('out');
+      cards.forEach(function (c, k) { k === n ? c.setAttribute('aria-current', 'true') : c.removeAttribute('aria-current'); });
+      var seat = function () { // the card is under the slot: push it up and in, then light the screen
+        cards[n].classList.add('out');
+        slot.replaceChildren(docked);
+        busy = false;
+        if (!instant) setTimeout(sfx.snap, 330); // as it snaps home
+        if (!instant && docked.animate) docked.animate([{ transform: 'translateY(62%)' }, { transform: 'translateY(-3%)', offset: 0.72 }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.3, .7, .3, 1)' }); // pushed in, a touch too far, and settling
+        var showing = screen.firstChild;
+        if (!instant && showing && showing.classList) showing.classList.remove('in'); // the last picture fades as the new card goes in
+        setTimeout(function () { display(n); }, instant ? 0 : 330);
+      };
+      if (instant || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return seat();
+      busy = true;
+      if (old && old.animate) old.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(75%)', opacity: 0 }], { duration: 300, easing: 'cubic-bezier(.5, 0, .8, .4)', fill: 'both' }); // the last card drops out
+      var sr = slot.getBoundingClientRect();
+      fly(cards[n], { left: sr.left, top: sr.top + sr.height * 0.62, width: sr.width, height: sr.height }, 620, seat, { lift: 46, tilt: -5 });
+      cards[n].classList.add('out');
+    }
+    cards.forEach(function (c, n) { c.addEventListener('click', function () { show(n); }); });
+    show(0, true);
+    return h('div', { class: 'sdw' },
+      h('div', { class: 'sd-view' },
+        // on a computer the arrows stand either side of the frame; on a phone the pair under it is used instead
+        h('div', { class: 'sd-stage' }, frame,
+          h('button', { class: 'chev sd-side prev', type: 'button', 'aria-label': 'Previous', onclick: function () { show(cur - 1); } }, UI.arrow('left')),
+          h('button', { class: 'chev sd-side next', type: 'button', 'aria-label': 'Next', onclick: function () { show(cur + 1); } }, UI.arrow('right'))),
+        slot,
+        h('div', { class: 'sd-cap' }, h('div', null, name, note),
+          h('div', { class: 'sd-step' },
+            h('button', { class: 'chev', type: 'button', 'aria-label': 'Previous', onclick: function () { show(cur - 1); } }, UI.arrow('left')),
+            h('button', { class: 'chev', type: 'button', 'aria-label': 'Next', onclick: function () { show(cur + 1); } }, UI.arrow('right'))))),
+      // the cards live in a case: a lid edge with its label, and a moulded slot for each card
+      h('div', { class: 'sd-case' }, h('div', { class: 'sd-case-lid' }, h('span', { text: 'SD CARDS' }), h('span', { text: (list.length < 10 ? '0' : '') + list.length })), tray));
   }
 
   function embed(url) {
@@ -1337,22 +1635,136 @@
     return null;
   }
 
-  function video(list) {
-    var box = h('div', { class: 'reel' });
-    var cap = h('div', { class: 'caption' });
-    var picks = h('div', { class: 'reel-list' });
-    function show(n) {
-      var p = list[n];
-      var player = p.link ? embed(p.link) : null;
-      box.replaceChildren(player || (p.images[0] ? img(p.images[0], '', p.title) : C.site.reelLabel));
-      cap.replaceChildren(p.description ? h('p', { text: p.description }) : '');
-      Array.prototype.forEach.call(picks.children, function (b, n2) { n2 === n ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); });
+  // One video, behind the same few controls whatever it is: a file, YouTube or Vimeo. Their own buttons are
+  // hidden so the player's pixel button is the only one. `state(playing)` is called whenever it starts or stops.
+  var ytWaiting = null;
+  function ytReady(fn) {
+    if (window.YT && window.YT.Player) return fn();
+    if (ytWaiting) return void ytWaiting.push(fn);
+    ytWaiting = [fn];
+    var before = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = function () { if (before) before(); ytWaiting.splice(0).forEach(function (f) { f(); }); };
+    document.head.appendChild(h('script', { src: 'https://www.youtube.com/iframe_api' }));
+  }
+  function media(url, state) {
+    var m, shield = h('button', { class: 'cd-shield', type: 'button', 'aria-label': 'Play or pause' });
+    if (/\.(mp4|webm|ogg)(\?|$)/i.test(url || '')) {
+      var v = h('video', { src: url, playsinline: true, preload: 'metadata' });
+      v.addEventListener('play', function () { state(true); }); v.addEventListener('pause', function () { state(false); }); v.addEventListener('ended', function () { state(false); });
+      return { el: h('div', { class: 'cd-media' }, v, shield), shield: shield, shape: function (fn) { v.addEventListener('loadedmetadata', function () { if (v.videoWidth) fn(v.videoWidth / v.videoHeight); }); }, play: function () { var q = v.play(); if (q && q.catch) q.catch(function () {}); }, pause: function () { v.pause(); },
+        time: function () { return v.currentTime || 0; }, length: function () { return v.duration || 0; }, seek: function (f) { if (v.duration) v.currentTime = v.duration * f; }, stop: function () { v.pause(); } };
     }
-    if (list.length > 1) list.forEach(function (p, n) { picks.append(h('button', { text: p.title || 'Video ' + (n + 1), onclick: function () { show(n); } })); });
-    show(0);
-    return h('div', null, box, picks, cap);
+    if ((m = /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([\w-]{11})/.exec(url || ''))) {
+      var spot = h('div'), yt = null, ready = false, want = false;
+      ytReady(function () {
+        yt = new window.YT.Player(spot, { host: 'https://www.youtube-nocookie.com', videoId: m[1], width: '100%', height: '100%',
+          playerVars: { controls: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3, disablekb: 1, fs: 0 },
+          events: { onReady: function () { ready = true; if (want) yt.playVideo(); }, onStateChange: function (e) { state(e.data === 1 || e.data === 3); } } });
+      });
+      return { el: h('div', { class: 'cd-media' }, spot, shield), shield: shield, shape: function (fn) { fn(/\/shorts\//.test(url) ? 9 / 16 : 16 / 9); }, play: function () { want = true; if (ready) yt.playVideo(); }, pause: function () { want = false; if (ready) yt.pauseVideo(); },
+        time: function () { return ready && yt.getCurrentTime ? yt.getCurrentTime() : 0; }, length: function () { return ready && yt.getDuration ? yt.getDuration() : 0; },
+        seek: function (f) { if (ready) yt.seekTo(yt.getDuration() * f, true); }, stop: function () { want = false; try { if (yt && yt.destroy) yt.destroy(); } catch (e) {} } };
+    }
+    if ((m = /vimeo\.com\/(\d+)/.exec(url || ''))) {
+      var frame = h('iframe', { src: 'https://player.vimeo.com/video/' + m[1] + '?controls=0&title=0&byline=0&portrait=0&playsinline=1', title: 'Video', allow: 'autoplay; fullscreen' }), on = false;
+      var tell = function (method) { try { frame.contentWindow.postMessage(JSON.stringify({ method: method }), 'https://player.vimeo.com'); } catch (e) {} };
+      return { el: h('div', { class: 'cd-media' }, frame, shield), shield: shield, shape: function (fn) { fn(16 / 9); }, play: function () { tell('play'); on = true; state(true); }, pause: function () { tell('pause'); on = false; state(false); },
+        time: function () { return 0; }, length: function () { return 0; }, seek: function () {}, stop: function () { tell('pause'); } };
+    }
+    return null;
   }
 
+  // Video work is kept on CDs. Each video is a disc in a clear case on the rack. Pick a case and its disc is
+  // lifted out and carried to the player's tray, where it spins while the video plays on the screen above.
+  // The player has one button, play or pause, drawn in pixels, and a line showing how far along it is.
+  function video(list) {
+    var items = list.slice(), cur = -1, now = null, playing = false, busy = false, tick = 0;
+    for (var n = items.length; n < 5; n++) items.push({ title: 'Video 0' + (n + 1), description: '', images: [], link: '', blank: true }); // five on the rack, the rest waiting to be filled
+    var PLAY = ['#....', '##...', '###..', '####.', '#####', '####.', '###..', '##...', '#....'], PAUSE = ['##.##', '##.##', '##.##', '##.##', '##.##', '##.##', '##.##', '##.##', '##.##'];
+    var TONES = ['#000000', '#474747', '#8a8a8a', '#b0b0b0']; // the site's own four greys
+    function disc(n) { return h('span', { class: 'cd-disc', style: '--tone:' + TONES[n % TONES.length] }, h('i')); }
+    var screen = h('div', { class: 'cd-screen' }), tray = h('div', { class: 'cd-tray', title: 'Click the disc to take it out' });
+    var title = h('b', { class: 'cd-title' }), cap = h('p', { class: 'cd-note' }), fill = h('i'), bar = h('div', { class: 'cd-bar', role: 'presentation' }, fill);
+    var btn = h('button', { class: 'cd-btn', type: 'button', 'aria-label': 'Play', disabled: true }, pixels(PLAY, 'pl'), pixels(PAUSE, 'pa'));
+    var deck = h('div', { class: 'cd-deck' }, screen, h('div', { class: 'cd-ctl' }, tray, btn, h('div', { class: 'cd-meta' }, title, bar)));
+    function setState(on) {
+      playing = !!on;
+      deck.classList.toggle('playing', playing);
+      btn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    }
+    function toggle() { if (!now) return; if (playing) now.pause(); else now.play(); }
+    btn.addEventListener('click', toggle);
+    bar.addEventListener('click', function (e) { if (!now) return; var r = bar.getBoundingClientRect(); now.seek(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))); });
+    var rack = h('ul', { class: 'cd-rack' }, items.map(function (p, n) {
+      return h('li', null, h('button', { class: 'cd-case', type: 'button', 'aria-label': 'Play ' + (p.title || 'video ' + (n + 1)) },
+        h('span', { class: 'cd-spine' }), h('span', { class: 'cd-well' }, disc(n))), h('span', { class: 'cd-name', text: p.title || 'Video ' + (n + 1) }));
+    }));
+    var cases = Array.prototype.map.call(rack.children, function (li) { return li.firstChild; });
+    squareUp(rack, function () { // an empty case or two, so the rack is always a full block
+      return h('li', { class: 'pad', 'aria-hidden': 'true' }, h('span', { class: 'cd-case blank' }, h('span', { class: 'cd-spine' }), h('span', { class: 'cd-well' })), h('span', { class: 'cd-name', text: ' ' }));
+    });
+    function load(n, auto) {
+      var p = items[n];
+      if (now) now.stop();
+      clearInterval(tick);
+      now = p.link ? media(p.link, setState) : null;
+      setState(false); fill.style.width = '0';
+      title.textContent = p.title || 'Video ' + (n + 1);
+      cap.textContent = p.description || '';
+      btn.disabled = !now;
+      var fitTo = function (r) { r = Math.max(0.5625, Math.min(2.4, r || 16 / 9)); screen.style.aspectRatio = String(r); deck.style.setProperty('--r', r.toFixed(3)); }; // the screen takes the video's own shape
+      fitTo(16 / 9);
+      if (now) {
+        screen.replaceChildren(now.el);
+        now.shape(fitTo);
+        now.shield.addEventListener('click', toggle);
+        tick = setInterval(function () { var len = now ? now.length() : 0; if (len) fill.style.width = Math.min(100, now.time() / len * 100).toFixed(1) + '%'; }, 250);
+        if (auto) now.play();
+      } else if (p.images[0]) {
+        var still = img(p.images[0], '', p.title);
+        still.addEventListener('load', function () { fitTo(still.naturalWidth / still.naturalHeight); });
+        screen.replaceChildren(still);
+      } else screen.replaceChildren(h('span', { class: 'cd-empty', text: p.blank ? 'No video on this disc yet.' : C.site.reelLabel }));
+    }
+    // Taking the disc out of the player: it is carried back to its case, and the player is left empty.
+    function eject() {
+      if (busy || cur < 0) return;
+      var n = cur, from = tray.firstChild;
+      cur = -1;
+      if (now) now.stop();
+      now = null; clearInterval(tick); setState(false);
+      fill.style.width = '0'; title.textContent = ''; cap.textContent = ''; btn.disabled = true;
+      screen.style.aspectRatio = '';
+      screen.replaceChildren(h('span', { class: 'cd-empty', text: 'Pick a disc to play.' }));
+      cases.forEach(function (c) { c.removeAttribute('aria-current'); });
+      var home = function () { cases[n].classList.remove('out'); busy = false; sfx.slot(); };
+      if (!from || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { tray.replaceChildren(); return home(); }
+      busy = true;
+      var well = cases[n].querySelector('.cd-disc').getBoundingClientRect();
+      fly(from, well, 680, home, { lift: 54, spin: -300 });
+      tray.replaceChildren();
+    }
+    tray.addEventListener('click', eject);
+    function pick(n, instant) {
+      if (busy) return;
+      if (n === cur) return eject(); // clicking the empty case calls its disc back
+      var was = cur, p = items[n], seated = disc(n);
+      cur = n;
+      if (was >= 0) cases[was].classList.remove('out'); // the last disc goes back in its case
+      cases.forEach(function (c, k) { k === n ? c.setAttribute('aria-current', 'true') : c.removeAttribute('aria-current'); });
+      var seat = function () { cases[n].classList.add('out'); tray.replaceChildren(seated); busy = false; if (!instant) sfx.slot(); load(n, !instant); };
+      if (instant || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return seat();
+      busy = true;
+      if (now) now.pause();
+      tray.replaceChildren();
+      var from = cases[n].querySelector('.cd-disc');
+      fly(from, tray.getBoundingClientRect(), 720, seat, { lift: 54, spin: 300 });
+      cases[n].classList.add('out');
+    }
+    cases.forEach(function (c, n) { c.addEventListener('click', function () { pick(n); deck.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }); });
+    pick(0, true);
+    return h('div', { class: 'cdw' }, h('div', null, deck, cap), rack);
+  }
   // UI & UX projects are kept like records on a tall open shelf: black uprights, thin boards, and the records
   // standing spine-out in loose groups, a few leaning, some cubbies left empty. Each project is one spine.
   // Click a spine and it is lifted out of the shelf and carried to the stand above, where it opens out from
@@ -1370,16 +1782,31 @@
     var skin = h('i', { class: 'vskin' }), art = h('div', { class: 'vart' });
     var sleeve = h('div', { class: 'vsleeve' }, art, skin), disc = h('div', { class: 'vdisc', 'aria-hidden': 'true' }, h('i'));
     var info = h('div', { class: 'vinfo', 'aria-live': 'polite' });
-    var now = h('div', { class: 'vnow' }, disc, sleeve);
+    // A record can hold several pictures (the screens of one project). Arrows on the sleeve step through them,
+    // and a small counter says which one is showing.
+    var si = 0, counter = h('span', { class: 'vcount' });
+    function hush(e) { e.stopPropagation(); } // these sit on the sleeve, whose own click puts the record away
+    var prevB = h('button', { class: 'vslide prev', type: 'button', 'aria-label': 'Previous picture', onclick: function (e) { hush(e); slide(si - 1); }, onkeydown: hush }, UI.arrow('left'));
+    var nextB = h('button', { class: 'vslide next', type: 'button', 'aria-label': 'Next picture', onclick: function (e) { hush(e); slide(si + 1); }, onkeydown: hush }, UI.arrow('right'));
+    var now = h('div', { class: 'vnow' }, disc, sleeve, prevB, nextB, counter);
     var stage = h('div', { class: 'vstage' }, now, info);
     var recs = [], timer = 0, cur = -1, busy = false;
+    function slide(k) {
+      var p = list[cur];
+      if (!p || p.images.length < 2) return;
+      si = (k + p.images.length) % p.images.length;
+      put(p, cur, p.images[si]);
+      counter.textContent = (si + 1) + ' / ' + p.images.length;
+      var more = info.querySelector('.vmore');
+      if (more) Array.prototype.forEach.call(more.children, function (b, i) { b.setAttribute('aria-pressed', String(i === si)); });
+    }
     function shade(n) { return SHADES[n % SHADES.length]; }
     // Puts a picture on the sleeve and lets the sleeve take that picture's shape. With no picture it is 16:9.
     function put(p, n, ref) {
-      sleeve.style.aspectRatio = '16 / 9';
+      sleeve.style.aspectRatio = '16 / 9'; now.style.setProperty('--r', '1.778');
       if (!ref) { art.replaceChildren(h('span', { class: 'vblank', style: 'background:' + shade(n), text: p.title || 'Project ' + (n + 1) })); return; }
       var pic = img(ref, '', p.title);
-      var size = function () { if (pic.naturalWidth) sleeve.style.aspectRatio = String(Math.max(0.62, Math.min(2.4, pic.naturalWidth / pic.naturalHeight))); };
+      var size = function () { if (!pic.naturalWidth) return; var r = Math.max(0.62, Math.min(2.4, pic.naturalWidth / pic.naturalHeight)); sleeve.style.aspectRatio = String(r); now.style.setProperty('--r', r.toFixed(3)); };
       pic.addEventListener('load', size); size();
       art.replaceChildren(pic);
     }
@@ -1389,6 +1816,7 @@
       cur = n; stage.classList.remove('idle');
       now.setAttribute('aria-label', (p.title || 'This record') + '. Put it back on the shelf');
       put(p, n, p.images[0]);
+      si = 0; now.classList.toggle('multi', p.images.length > 1); counter.textContent = '1 / ' + p.images.length;
       info.replaceChildren.apply(info, [
         h('span', { class: 'vno', text: 'No. ' + ('0' + (n + 1)).slice(-2) + ' / ' + ('0' + list.length).slice(-2) }),
         h('h3', { text: p.title }),
@@ -1396,11 +1824,9 @@
         p.description ? h('p', { class: 'vtext', text: p.description }) : null,
         // more pictures of the same project: tap one to put it on the sleeve
         p.images.length > 1 ? h('div', { class: 'vmore' }, p.images.map(function (r, k) {
-          return h('button', { type: 'button', 'aria-label': 'Picture ' + (k + 1) + ' of ' + p.images.length, 'aria-pressed': String(k === 0), onclick: function (e) {
-            put(p, n, r);
-            Array.prototype.forEach.call(e.currentTarget.parentNode.children, function (b) { b.setAttribute('aria-pressed', String(b === e.currentTarget)); });
-          } }, img(r, '', ''));
+          return h('button', { type: 'button', 'aria-label': 'Picture ' + (k + 1) + ' of ' + p.images.length, 'aria-pressed': String(k === 0), onclick: function () { slide(k); } }, img(r, '', ''));
         })) : null,
+        p.images[0] ? h('button', { class: 'btn ghost', type: 'button', text: 'Zoom', onclick: function () { var pic = art.querySelector('img'); if (pic && pic.src) zoomView(pic.src, p.title); } }) : null,
         p.link ? h('a', { class: 'btn', href: p.link, target: '_blank', rel: 'noopener', text: 'View project' }) : null].filter(Boolean));
       recs.forEach(function (b, k) { b.classList.toggle('out', k === n); k === n ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); });
       clearTimeout(timer);
@@ -1425,17 +1851,19 @@
     // Clicking the record on the stand puts it away: the disc slides back into the sleeve, the sleeve closes
     // down to a spine again and drops into the gap it left in the shelf. The stand then waits, empty, for the
     // next pick.
-    function putBack() {
+    function putBack(then) {
       if (cur < 0 || busy) return;
+      if (typeof then !== 'function') then = null; // (it is also called straight from a click)
       var slot = recs[cur], n = cur, settled = false;
       function rest() {
         if (settled) return; // the animation and its safety timer both end here; only the first one counts
         settled = true;
         slot.classList.remove('out'); slot.removeAttribute('aria-current');
         cur = -1; busy = false;
-        stage.classList.add('idle');
+        stage.classList.add('idle'); now.classList.remove('multi');
         info.replaceChildren(h('p', { class: 'vhint', text: 'Pick a record from the shelf.' }));
         now.setAttribute('aria-label', 'The stand is empty');
+        if (then) then();
       }
       clearTimeout(timer);
       disc.classList.remove('on');
@@ -1459,7 +1887,10 @@
     }
     now.setAttribute('role', 'button'); now.tabIndex = 0;
     now.addEventListener('click', putBack);
-    now.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); putBack(); } });
+    now.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); putBack(); }
+      else if (e.key === 'ArrowRight') slide(si + 1); else if (e.key === 'ArrowLeft') slide(si - 1);
+    });
     // The shelf. Projects are shared out three to a cubby, mixed in with plain white records. Cubbies take
     // turns stacking from the left and the right, one record in most groups leans, and one cubby stays bare.
     var per = 3, need = Math.ceil(list.length / per), rowsN = Math.max(2, Math.ceil((need + 1) / cols)), cubs = rowsN * cols;
@@ -1474,7 +1905,8 @@
         for (var i = 0; i < per && next < list.length; i++, next++) {
           (function (n, p) {
             var b = h('button', { class: 'vrec', type: 'button', style: 'background:' + shade(n), 'aria-label': (p.title || 'Project ' + (n + 1)) + ', take it off the shelf',
-              onclick: function () { show(n, b); } }, h('span', { text: p.title || 'Project ' + (n + 1) }));
+              // if another record is out, it is put back in its place first, then this one is taken
+              onclick: function () { if (busy) return; if (cur >= 0 && cur !== n && !still) putBack(function () { show(n, b); }); else show(n, b); } }, h('span', { text: p.title || 'Project ' + (n + 1) }));
             recs[n] = b; cub.appendChild(b);
           })(next, list[next]);
           if (i === 0 && c % 2 === 0) cub.appendChild(plain());
@@ -1768,6 +2200,22 @@
   }
   // The projects part of the page: its own full-screen cover with the drifting tool icons and the four
   // category links, then one section per category.
+  // TEST ONLY: every category gets one built-in piece called "test", so each showcase can be tried with real
+  // content: ten pictures on a record, a wide picture on an SD card, a short clip on a disc, three pictures in
+  // a folder. They are made here, not saved in the admin, and each steps aside if a real project called
+  // "test" exists in its category. To remove them: delete this function, its one use below, and assets/test.
+  function withTest(c, list) {
+    if (list.some(function (p) { return (p.title || '').toLowerCase() === 'test'; })) return list;
+    function shots(from, to) { var out = []; for (var n = from; n <= to; n++) out.push('assets/test/screen-' + ('0' + n).slice(-2) + '.png'); return out; }
+    var piece = { id: 'builtin-test-' + c, category: c, title: 'test', published: true, link: '', role: 'Test piece',
+      description: 'A test piece, here to try this section out. It is not a real project.' };
+    if (c === 'uiux') { piece.images = shots(1, 10); piece.description = 'A test record holding ten pictures. Use the arrows on the sleeve, the thumbnails, or the left and right keys to step through them.'; }
+    else if (c === 'graphic') piece.images = shots(1, 1); // a wide picture, so the camera turns on its side
+    else if (c === 'video') { piece.images = []; piece.link = 'assets/test/clip.webm'; }
+    else piece.images = shots(5, 7);
+    return [piece].concat(list);
+  }
+
   function projectsParts() {
     var s = C.site, parts = [];
     var render = { graphic: graphic, video: video, uiux: uiux, developer: developer };
@@ -1778,9 +2226,10 @@
       }))));
     setTimeout(function () { flow.start(); }, 0); // once it is on the page and has a size
     CATS.forEach(function (c, i) {
-      var list = byCat(c);
+      var list = withTest(c, byCat(c));
       var body;
       if (c === 'uiux') body = uiux(list);
+      else if (c === 'video') body = video(list); // always shows its five cases, filled or not
       else if (!list.length && c !== 'developer') body = h('p', { class: 'empty', text: 'New work coming soon.' });
       else body = render[c](list);
       parts.push(h('section', { class: 'section' + (c === 'developer' ? ' dev' : ''), id: c },
@@ -1801,7 +2250,7 @@
       h('div', { class: 'policy' },
         p('This is the personal portfolio of ' + s.cardName + '. It is a small site and it collects very little. This page explains what it does collect, what it keeps on your device, and how to reach me about any of it.'),
         block('What I collect',
-          p(h('b', { text: 'Messages you send me.' }), ' If you use the form on the Contact page, I receive the name, email address and message you type. I use them only to read and answer your message. I do not sell them, share them or add you to any mailing list.'),
+          p(h('b', { text: 'Messages you send me.' }), ' If you use the form on the Contact page, I receive the name, email address and message you type. I use them only to read and answer your message. I do not sell them, share them or add you to any mailing list. The same goes for the chat on that page: if you ask to talk to me, your name, email address and what you type there are kept so I can read and answer.'),
           p(h('b', { text: 'Nothing else about you.' }), ' The site has no analytics, no advertising and no tracking. I do not know who visits or what they look at.')),
         block('Cookies and what is kept on your device',
           p('This site does not set any advertising or tracking cookies. It does keep a few small notes in your own browser so that it works properly:'),
@@ -1813,7 +2262,7 @@
 
         block('Other companies involved',
           list([
-            'Hosting: the site is served by Vercel, which keeps standard technical logs (such as IP address and browser type) to run and protect the service. Messages from the contact form are stored in private storage there.',
+            'Hosting: the site is served by Vercel, which keeps standard technical logs (such as IP address and browser type) to run and protect the service. Messages from the contact form are stored in private storage there. Chats are kept in a database connected to the site (Upstash) and removed after 30 days. When you send a message or start a chat, a copy may be passed to FormSubmit, an email forwarding service, so that it reaches my inbox.',
             'Fonts: the lettering is loaded from Google Fonts, so your browser contacts Google to fetch it.'
           ])),
         block('Your choices',
@@ -1843,11 +2292,55 @@
   // from what is already on the site (roles, projects, tools, bio, contact details). Anything it cannot
   // answer, or anyone who asks for a person, is handed over: it takes a name, an email and the message, and
   // sends them (with the chat so far) to the same inbox as the contact form, and offers the direct links.
+  // An email to the owner when someone writes (Admin > Contact info sets the address; blank means none).
+  // It is delivered by FormSubmit, a forwarding service: the first one it ever gets for an address is a
+  // confirmation the owner has to click once.
+  function notify(s, m) {
+    var to = (s.notifyEmail || '').trim();
+    if (!/^\S+@\S+\.\S+$/.test(to)) return;
+    try {
+      fetch('https://formsubmit.co/ajax/' + encodeURIComponent(to), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ _subject: m.subject, _template: 'table', _captcha: 'false', name: m.name, email: m.email, message: m.message, page: location.origin }) }).catch(function () {});
+    } catch (e) {}
+  }
+
   function chatCard(s, onBack) {
     var owner = s.name || s.cardName, log = h('div', { class: 'chat-log', role: 'log', 'aria-live': 'polite' });
     var chips = h('div', { class: 'chat-chips' });
     var input = h('input', { type: 'text', 'aria-label': 'Your message', placeholder: 'Type a question', autocomplete: 'off', maxlength: '600' });
     var lines = [], stage = '', lead = {}, started = false;
+    // Live chat with the owner. Once a visitor has been put through, what they type goes to the owner (who
+    // answers from Admin > Chats) instead of to the bot, and this card asks every few seconds for replies.
+    var live = false, liveId = '', seen = 0, mine = 0, timer = 0, status = h('span', { class: 'chat-status' });
+    Store.chat.status().then(function (ok) { live = ok; });
+    function poll() {
+      if (!liveId || document.hidden) return;
+      Store.chat.poll(liveId, seen).then(function (j) {
+        if (!liveId) return;
+        if (j.gone) { endLive('This chat was closed. You can start a new one any time.'); return; }
+        seen = j.next;
+        j.messages.forEach(function (m) {
+          if (m.w === 'a') bubble('human', m.x);
+          else if (m.w === 'v') { if (mine > 0) mine--; else bubble('you', m.x); }
+        });
+        status.textContent = j.online ? owner + ' is online' : owner + ' is away. Leave a message and you will get a reply here or by email.';
+        status.classList.toggle('on', !!j.online);
+      }, function () {});
+    }
+    function connect(id, from) {
+      liveId = id; seen = from; stage = '';
+      try { sessionStorage.setItem('chatId', id); } catch (e) {}
+      card.classList.add('is-live');
+      setChips(['End chat']);
+      clearInterval(timer); timer = setInterval(poll, 3000);
+      poll();
+    }
+    function endLive(text) {
+      liveId = ''; mine = 0; clearInterval(timer);
+      try { sessionStorage.removeItem('chatId'); } catch (e) {}
+      card.classList.remove('is-live'); status.textContent = '';
+      bot(text);
+    }
     var MAIN = ['What do you do?', 'Show me your work', 'Are you available?', 'How do I reach you?', 'Talk to ' + owner];
     function count(cat) { return C.projects.filter(function (p) { return p.category === cat && p.published !== false; }).length; }
     function reach() {
@@ -1856,7 +2349,7 @@
       return out;
     }
     function bubble(who, text, extra) {
-      var b = h('div', { class: 'chat-b ' + who }, h('span', { text: text }));
+      var b = h('div', { class: 'chat-b ' + (who === 'human' ? 'bot human' : who) }, who === 'human' ? h('b', { class: 'chat-who', text: owner }) : null, h('span', { text: text }));
       if (extra && (extra.links || extra.go)) {
         var row = h('div', { class: 'chat-links' });
         (extra.links || []).forEach(function (l) { row.append(h('a', { class: 'chat-chip', href: l.href, target: /^http/.test(l.href) ? '_blank' : null, rel: 'noopener', text: l.label })); });
@@ -1867,7 +2360,7 @@
         b.append(row);
       }
       log.append(b); log.scrollTop = log.scrollHeight;
-      lines.push((who === 'you' ? 'Visitor: ' : 'Bot: ') + text);
+      lines.push((who === 'you' ? 'Visitor: ' : who === 'human' ? owner + ': ' : 'Bot: ') + text);
     }
     function setChips(list) {
       chips.replaceChildren.apply(chips, list.map(function (c) { return h('button', { class: 'chat-chip', type: 'button', text: c, onclick: function () { send(c); } }); }));
@@ -1893,12 +2386,20 @@
           return bot('Got it. What would you like to say?', { chips: ['Never mind'] });
         }
         stage = '';
-        var text = q + '\n\n— sent from the chat —\n' + lines.slice(-14).join('\n');
-        return void Store.addMessage({ name: lead.name, email: lead.email, message: text.slice(0, 3000) }).then(function () {
-          bot('Sent. ' + owner + ' will reply to ' + lead.email + '. You can also reach out directly:', { links: reach() });
-        }, function () {
-          bot("I couldn't send that just now. You can reach " + owner + ' directly instead:', { links: reach() });
-        });
+        var story = lines.slice(-14, -1).join('\n'), text = q + '\n\n— sent from the chat —\n' + story;
+        var inbox = function () { // no live chat: it goes to the inbox, like the contact form
+          return Store.addMessage({ name: lead.name, email: lead.email, message: text.slice(0, 3000) }).then(function () {
+            bot('Sent. ' + owner + ' will reply to ' + lead.email + '. You can also reach out directly:', { links: reach() });
+          }, function () {
+            bot("I couldn't send that just now. You can reach " + owner + ' directly instead:', { links: reach() });
+          });
+        };
+        notify(s, { name: lead.name, email: lead.email, message: q, subject: lead.name + ' wants to talk on your portfolio' });
+        if (!live) return void inbox();
+        return void Store.chat.start({ name: lead.name, email: lead.email, text: q, context: story }).then(function (j) {
+          bubble('bot', 'You are connected. ' + owner + ' has been told and will answer right here. Keep typing if you have more to say.');
+          connect(j.id, j.next);
+        }, inbox);
       }
       if (/^(hi|hello|hey|yo|hola|ciao|kumusta|good (morning|afternoon|evening))\b/.test(t)) return bot('Hello! I can tell you about ' + owner + "'s work, or put you in touch. What would you like to know?");
       if (/(talk|speak|chat|connect|message).*(person|human|someone|you|him|her|directly|real)|human|agent|call me/.test(t) || t.indexOf('talk to') === 0) return handOff();
@@ -1920,18 +2421,34 @@
     function send(text) {
       text = String(text || '').trim();
       if (!text) return;
+      input.value = '';
+      if (liveId) { // talking to the owner now, not the bot
+        if (text === 'End chat') return endLive('Chat ended. ' + owner + ' still has your messages and can reply by email. Anything else I can help with?');
+        bubble('you', text); mine++;
+        Store.chat.send(liveId, text).catch(function (e) {
+          mine = Math.max(0, mine - 1);
+          if (e && e.status === 404) endLive('This chat was closed. You can start a new one any time.');
+          else bubble('bot', "That one didn't send. Check your connection and try again.");
+        });
+        return;
+      }
       bubble('you', text);
       setChips([]);
-      input.value = '';
       answer(text);
     }
     var card = h('form', { class: 'ccard chatc', novalidate: true, onsubmit: function (e) { e.preventDefault(); send(input.value); } },
       h('div', { class: 'cb-head' },
         h('span', { class: 'cb-title', text: 'Ask me anything' }),
         h('button', { class: 'btn ghost chat-back', type: 'button', text: 'Back to card', onclick: onBack })),
-      log, chips,
+      status, log, chips,
       h('div', { class: 'chat-in' }, input, h('button', { class: 'btn', type: 'submit', text: 'Send' })));
     return { el: card, open: function () {
+      var kept = '';
+      try { kept = sessionStorage.getItem('chatId') || ''; } catch (e) {}
+      if (!started && /^[a-f0-9]{24}$/.test(kept)) { // came back to a chat that is still going: pick it up where it was
+        started = true;
+        Store.chat.status().then(function (ok) { if (ok) connect(kept, 0); else bot('Hi again. Ask me anything.'); });
+      }
       if (!started) { started = true; bot((s.chatHello || '').trim() || 'Hi, I am ' + owner + "'s assistant. Ask me about the work, or I can put you in touch with " + owner + '.'); }
       setTimeout(function () { if (window.matchMedia('(hover: hover)').matches) input.focus({ preventScroll: true }); }, 500); // on a phone, do not throw the keyboard up unasked
     } };
@@ -1977,7 +2494,9 @@
       if (!name.value.trim()) { note.textContent = 'Enter your name.'; name.focus(); return; }
       if (!/^\S+@\S+\.\S+$/.test(email.value.trim())) { note.textContent = 'Enter a valid email.'; email.focus(); return; }
       if (!msg.value.trim()) { note.textContent = 'Write a message first.'; msg.focus(); return; }
-      Store.addMessage({ name: name.value.trim(), email: email.value.trim(), message: msg.value.trim() }).then(function () {
+      var sent = { name: name.value.trim(), email: email.value.trim(), message: msg.value.trim(), subject: name.value.trim() + ' sent a message on your portfolio' };
+      Store.addMessage({ name: sent.name, email: sent.email, message: sent.message }).then(function () {
+        notify(s, sent);
         back.reset();
         note.className = 'note';
         note.textContent = 'Message sent. Thank you.';
@@ -2127,10 +2646,12 @@
     });
   }
 
+  if (page === 'home' && !sessionStorage.getItem('introSeen')) showSpinner();
   Store.load().then(function (content) {
     C = content;
     ({ home: home, about: about, privacy: privacy })[page]();
     cookieNote();
     animate();
+    endSpinner(0); // (pages other than the home page never keep it)
   });
 })();

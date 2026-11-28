@@ -885,3 +885,293 @@ html.locked, html.locked body { overflow: hidden; }
 .cc-acts { align-items: stretch; }
 .cc-turn.cc-bot { padding: 5px 12px; display: grid; place-items: center; }
 .cc-bot svg { display: block; width: clamp(20px, 2vw, 26px); height: auto; }
+/* live chat with the owner: their bubbles carry their name, and a line under the title says if they are there */
+.chat-status { display: none; font-size: 11px; line-height: 1.3; color: var(--mute); margin-top: -4px; }
+.chatc.is-live .chat-status { display: block; }
+.chat-status::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; background: #bbb; }
+.chat-status.on::before { background: #000; animation: chat-dot 1.2s steps(2, jump-none) infinite; }
+.chat-b.human { border-width: 2px; }
+.chat-who { display: block; font-weight: 400; font-size: 10px; letter-spacing: .04em; text-transform: uppercase; color: var(--mute); margin-bottom: 3px; }
+/* version 51: the zoom viewer. Paper white like the project pop-up, with small square buttons. */
+.section img, .about img, .overlay img { cursor: zoom-in; }
+.section button img, .section a img, .about button img, .about a img, .overlay button img, .overlay a img, .vnow img, .tools-flow img { cursor: inherit; }
+html.zooming { overflow: hidden; }
+.zoom { position: fixed; inset: 0; z-index: 70; background: rgba(255, 255, 255, .96); display: grid; grid-template-rows: minmax(0, 1fr) auto; animation: swap .25s var(--ease) both; }
+.zoom-stage { display: grid; place-items: center; overflow: hidden; touch-action: none; cursor: zoom-out; padding: clamp(10px, 2vw, 28px); -webkit-user-select: none; user-select: none; }
+.zoom-stage.in { cursor: grab; }
+.zoom-stage.in:active { cursor: grabbing; }
+.zoom-stage img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; will-change: transform; box-shadow: 8px 8px 0 #000; border: 1px solid #000; background: #fff; pointer-events: none; }
+.zoom-bar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+.zoom-btn { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid #000; background: #fff; color: #000; font: inherit; font-size: 18px; line-height: 1; cursor: pointer; padding: 0; }
+.zoom-btn.wide { width: auto; padding: 0 14px; font-size: 13px; }
+.zoom-btn:hover, .zoom-btn:focus-visible { background: #000; color: #fff; }
+.zoom-pct { min-width: 52px; text-align: center; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .zoom { animation: none; } }
+/* version 52: the loading circle. A ring of black liquid chasing itself round on a white screen. */
+.loading-screen { position: fixed; inset: 0; z-index: 90; background: #fff; display: grid; place-items: center; transition: opacity .5s ease; }
+.loading-screen.gone { opacity: 0; pointer-events: none; }
+.spin { position: relative; width: 96px; height: 96px; filter: url(#goo-spin); }
+.spin i { position: absolute; left: 50%; top: 50%; width: calc(20px - var(--n) * 2px); height: calc(20px - var(--n) * 2px); margin: calc(-10px + var(--n) * 1px) 0 0 calc(-10px + var(--n) * 1px); border-radius: 50%; background: #000;
+  animation: spin-run 1.5s cubic-bezier(.55, .1, .35, .9) infinite; animation-delay: calc(var(--n) * .085s - 1.5s); } /* (started a lap ago, so the tail is already strung out behind the lead drop) */
+@keyframes spin-run { from { transform: rotate(0deg) translateY(-34px); } to { transform: rotate(360deg) translateY(-34px); } }
+@media (prefers-reduced-motion: reduce) { .spin i { animation-duration: 4s; } }
+
+/* version 54: Graphic Designer on SD cards. A black-framed display with a slot under it, and a tray of cards. */
+.sdw { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: clamp(24px, 5vw, 80px); align-items: start; }
+.sd-view { min-width: 0; }
+.sd-frame { position: relative; z-index: 2; background: #000; padding: clamp(14px, 5.2%, 30px); aspect-ratio: 3 / 4; display: grid; }
+.sd-screen { background: #fff; display: grid; place-items: center; overflow: hidden; min-height: 0; }
+.sd-screen img { width: 100%; height: 100%; object-fit: contain; }
+.sd-blank { font-family: var(--font-sans); font-size: clamp(16px, 2vw, 26px); }
+.sd-slot { position: relative; z-index: 1; width: 26%; aspect-ratio: 3 / 4; margin: -17.33% auto 0; } /* tucked half way up behind the frame */
+.sd-slot .sd { width: 100%; height: 100%; }
+.sd-cap { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-top: calc(-17.33% + 10px); min-height: 17.33%; position: relative; z-index: 3; pointer-events: none; }
+.sd-cap > div:first-child { max-width: 34%; }
+.sd-cap .sd-step { pointer-events: auto; display: flex; gap: 6px; }
+.sd-name { font-family: var(--font-sans); font-weight: 700; font-size: clamp(18px, 2.2vw, 30px); line-height: 1.05; margin: 0; overflow-wrap: anywhere; }
+.sd-note { font-size: 13px; line-height: 1.4; margin: 6px 0 0; color: var(--mute); }
+.sd-tray { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(74px, 9vw, 112px), 1fr)); gap: clamp(12px, 1.6vw, 22px); }
+.sd-tray li { aspect-ratio: 3 / 4; outline: 1px dashed #bbb; outline-offset: -1px; }
+/* the card itself: a notched corner, a lock switch on the edge, the design on its label, grip lines at the foot */
+.sd { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; cursor: pointer; font: inherit; color: var(--sdi, #000);
+  background: linear-gradient(135deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 38%, rgba(0, 0, 0, .14)), var(--sd, #c9c9c9);
+  clip-path: polygon(0 3%, 3% 0, 78% 0, 100% 13%, 100% 97%, 97% 100%, 3% 100%, 0 97%); transition: transform .3s var(--ease); }
+span.sd { cursor: default; }
+button.sd:hover, button.sd:focus-visible { transform: translateY(-6px) rotate(-1.5deg); }
+button.sd[aria-current] { outline: none; }
+.sd.out { visibility: hidden; }
+.sd-top { position: absolute; left: 9%; right: 26%; top: 4.5%; display: flex; justify-content: space-between; align-items: baseline; font-size: clamp(5px, .62vw, 8px); line-height: 1; white-space: nowrap; overflow: hidden; }
+.sd-top b { font-weight: 700; } .sd-top i { font-style: normal; opacity: .7; }
+.sd-lock { position: absolute; left: 0; top: 24%; width: 4.5%; height: 9%; background: var(--sdi, #000); opacity: .55; }
+.sd-label { position: absolute; left: 10%; right: 10%; top: 13%; bottom: 12%; background: #fff; border-radius: 7% / 5%; overflow: hidden; display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); }
+.sd-label img { width: 100%; height: 100%; object-fit: cover; }
+.sd-label em { font-style: normal; font-size: 9px; color: #000; text-align: center; padding: 4px; }
+.sd-grip { position: absolute; left: 22%; right: 22%; bottom: 4%; height: 3.5%; background: repeating-linear-gradient(90deg, var(--sdi, #000) 0 2px, transparent 2px 5px); opacity: .45; }
+@media (max-width: 760px) {
+  .sdw { grid-template-columns: minmax(0, 1fr); }
+  .sd-tray { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .sd-top { font-size: 5px; }
+}
+
+/* version 55: Video Editor on CDs. A player with a screen, a tray and one pixel button; a rack of clear cases. */
+.cdw { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 64px); align-items: start; }
+.cd-deck { border: 1px solid #000; background: #fff; box-shadow: 8px 8px 0 #000; }
+.cd-screen { aspect-ratio: 16 / 9; background: #000; color: #fff; display: grid; place-items: center; overflow: hidden; position: relative; }
+.cd-screen > img { width: 100%; height: 100%; object-fit: cover; }
+.cd-empty { font-size: clamp(12px, 1.2vw, 16px); opacity: .7; padding: 12px; text-align: center; }
+.cd-media { position: absolute; inset: 0; }
+.cd-media video, .cd-media iframe, .cd-media > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: contain; background: #000; }
+.cd-shield { position: absolute; inset: 0; background: none; border: 0; padding: 0; cursor: pointer; } /* a click anywhere on the picture plays or pauses, and keeps the video site's own buttons out of the way */
+.cd-ctl { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-top: 1px solid #000; }
+.cd-tray { width: 56px; height: 56px; flex: none; border-radius: 50%; outline: 1px dashed #999; outline-offset: -1px; display: grid; }
+.cd-tray .cd-disc { width: 100%; height: 100%; }
+.cd-deck.playing .cd-tray .cd-disc { animation: cd-turn 2.4s linear infinite; }
+@keyframes cd-turn { to { transform: rotate(360deg); } }
+.cd-btn { width: 46px; height: 46px; flex: none; display: grid; place-items: center; background: #000; color: #fff; border: 0; padding: 0; cursor: pointer; }
+.cd-btn svg { grid-area: 1 / 1; width: 16px; height: auto; }
+.cd-btn .pa { visibility: hidden; }
+.cd-deck.playing .cd-btn .pa { visibility: visible; } .cd-deck.playing .cd-btn .pl { visibility: hidden; }
+.cd-btn:hover:not(:disabled) { background: #222; }
+.cd-btn:disabled { background: #bbb; cursor: default; }
+.cd-meta { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.cd-title { font-weight: 400; font-size: clamp(13px, 1.2vw, 17px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cd-bar { height: 8px; border: 1px solid #000; cursor: pointer; }
+.cd-bar i { display: block; height: 100%; width: 0; background: #000; }
+.cd-note { font-size: 14px; line-height: 1.5; margin: 22px 0 0; }
+.cd-rack { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(110px, 12vw, 150px), 1fr)); gap: clamp(14px, 1.8vw, 24px); }
+.cd-rack li { display: grid; gap: 8px; min-width: 0; }
+.cd-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a clear jewel case: a ridged spine down the left, and the disc sitting in its well */
+.cd-case { position: relative; display: block; width: 100%; aspect-ratio: 1.13; padding: 0; cursor: pointer; border: 1px solid #000; font: inherit;
+  background: linear-gradient(120deg, rgba(255, 255, 255, .9), rgba(240, 240, 240, .6) 45%, rgba(255, 255, 255, .9)); box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px rgba(0, 0, 0, .12); transition: transform .3s var(--ease), box-shadow .3s var(--ease); }
+.cd-case:hover, .cd-case:focus-visible { transform: translateY(-5px); box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px rgba(0, 0, 0, .12), 5px 5px 0 #000; }
+.cd-case[aria-current] { box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px rgba(0, 0, 0, .12), 5px 5px 0 #000; }
+.cd-spine { position: absolute; left: 0; top: 0; bottom: 0; width: 9%; border-right: 1px solid rgba(0, 0, 0, .35); background: repeating-linear-gradient(180deg, rgba(0, 0, 0, .16) 0 1px, transparent 1px 4px); }
+.cd-well { position: absolute; left: 13%; right: 4%; top: 5%; bottom: 5%; display: grid; place-items: center; }
+.cd-well::before { content: ''; position: absolute; height: 96%; aspect-ratio: 1; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .28); }
+.cd-well::after { content: ''; position: absolute; height: 20%; aspect-ratio: 1; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .28); background: repeating-conic-gradient(rgba(0, 0, 0, .12) 0 12deg, transparent 12deg 30deg); }
+.cd-well .cd-disc { height: 92%; aspect-ratio: 1; position: relative; z-index: 1; }
+.cd-case.out .cd-disc { visibility: hidden; }
+.cd-disc { display: grid; place-items: center; border-radius: 50%; background: conic-gradient(from 20deg, var(--tone, #000), #fff 12%, var(--tone, #000) 26%, #8a8a8a 50%, var(--tone, #000) 62%, #fff 76%, var(--tone, #000) 90%); background-size: cover; background-position: center; box-shadow: 0 0 0 1px #000, 0 2px 5px rgba(0, 0, 0, .3); }
+.cd-disc i { width: 26%; aspect-ratio: 1; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #000, 0 0 0 5px rgba(255, 255, 255, .55), 0 0 0 6px rgba(0, 0, 0, .5); }
+@media (max-width: 760px) {
+  .cdw { grid-template-columns: minmax(0, 1fr); }
+  .cd-rack { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .cd-deck { box-shadow: 6px 6px 0 #000; }
+}
+@media (prefers-reduced-motion: reduce) { .cd-deck.playing .cd-tray .cd-disc { animation: none; } }
+/* version 56: thinner display frame, the name in the pixel face, the cards in a case, and plain discs */
+.sd-frame { padding: 2px; }
+.sd-name { font-family: var(--font-pixel); font-weight: 400; font-size: clamp(16px, 1.9vw, 26px); }
+.sd-case { margin-top: clamp(34px, 6vw, 84px); border: 1px solid #000; border-radius: 12px; padding: 0 clamp(10px, 1.4vw, 18px) clamp(10px, 1.4vw, 18px); background: linear-gradient(160deg, #fff, #f1f1f1 55%, #fafafa); box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px rgba(0, 0, 0, .1), 6px 6px 0 #000; }
+.sd-case-lid { display: flex; justify-content: space-between; align-items: center; font-size: 11px; letter-spacing: .08em; padding: 9px 2px 8px; margin-bottom: clamp(10px, 1.4vw, 16px); border-bottom: 1px solid #000;
+  background: repeating-linear-gradient(90deg, rgba(0, 0, 0, .14) 0 1px, transparent 1px 4px) left bottom / 100% 4px no-repeat; }
+.sd-case .sd-tray li { outline: 0; padding: 6%; border-radius: 5px; background: #ececec; box-shadow: inset 0 2px 5px rgba(0, 0, 0, .22), inset 0 0 0 1px rgba(0, 0, 0, .12); } /* a moulded slot */
+.cd-disc, .cd-disc.art { background: #fff; box-shadow: 0 0 0 1px #000, inset 0 0 0 5px #fff, inset 0 0 0 6px rgba(0, 0, 0, .18); }
+.cd-disc i { background: #fff; box-shadow: 0 0 0 1px #000, 0 0 0 4px #fff, 0 0 0 5px rgba(0, 0, 0, .3); width: 22%; }
+.cd-tray { cursor: pointer; }
+.cd-tray .cd-disc::after { content: ''; position: absolute; } /* (keeps the plain disc a plain disc while it turns) */
+.cd-deck.playing .cd-tray .cd-disc { background: conic-gradient(#fff 0 78%, #e4e4e4 78% 80%, #fff 80%); } /* one faint mark, so you can see it turning */
+/* version 57: racks that are always full blocks, grey discs, and a plain case spine */
+.sd-case .sd-tray li.pad { background: #f4f4f4; }
+.cd-case.blank { cursor: default; opacity: .55; }
+.cd-case.blank:hover { transform: none; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px rgba(0, 0, 0, .12); }
+.cd-spine { background: none; }
+.cd-disc, .cd-disc.art { background: var(--tone, #8a8a8a); box-shadow: 0 0 0 1px #000, inset 0 0 0 5px var(--tone, #8a8a8a), inset 0 0 0 6px rgba(255, 255, 255, .35); }
+.cd-disc i { background: #fff; box-shadow: 0 0 0 1px #000, 0 0 0 4px var(--tone, #8a8a8a), 0 0 0 5px rgba(255, 255, 255, .45); }
+.cd-deck.playing .cd-tray .cd-disc { background: conic-gradient(var(--tone, #8a8a8a) 0 78%, rgba(255, 255, 255, .5) 78% 80%, var(--tone, #8a8a8a) 80%); }
+/* version 58: frames that take the shape of what they show, and softer hand-offs */
+.sd-frame { transition: aspect-ratio .6s cubic-bezier(.3, .1, .2, 1); max-height: 86vh; }
+.sd-pic { opacity: 0; transition: opacity .45s ease; }
+.sd-pic.in { opacity: 1; }
+.cd-screen { transition: aspect-ratio .6s cubic-bezier(.3, .1, .2, 1); max-height: 80vh; width: 100%; }
+.cd-screen > img, .cd-media, .cd-empty { animation: swap .45s var(--ease) both; }
+button.sd { transition: transform .45s cubic-bezier(.2, .9, .3, 1.2); }
+.cd-case { transition: transform .45s cubic-bezier(.2, .9, .3, 1.2), box-shadow .3s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .sd-frame, .cd-screen, .sd-pic { transition: none; } }
+/* version 59: on a computer the SD arrows stand to the left and right of the frame; phones keep the pair below it */
+.sd-stage { position: relative; z-index: 2; }
+.sd-side { position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; }
+.sd-side.prev { right: 100%; margin-right: 8px; }
+.sd-side.next { left: 100%; margin-left: 8px; }
+.sd-view { padding: 0 44px; }
+.sd-cap .sd-step { display: none; }
+@media (max-width: 760px) {
+  .sd-side { display: none; }
+  .sd-view { padding: 0; }
+  .sd-cap .sd-step { display: flex; }
+}
+/* version 60: the graphics display is the back of a small digital camera, in line drawing */
+.sd-frame.cam { position: relative; background: #fff; border: 1px solid #000; border-radius: clamp(14px, 2.6vw, 24px); padding: clamp(10px, 3%, 18px); display: grid; gap: clamp(8px, 2.4%, 16px); aspect-ratio: auto; max-height: none; box-shadow: 6px 6px 0 #000; }
+.sd-frame.cam::before { content: ''; position: absolute; top: -8px; right: 13%; width: 14%; height: 8px; border: 1px solid #000; border-bottom: 0; border-radius: 6px 6px 0 0; background: #fff; } /* the shutter button */
+.cam.port { grid-template-columns: minmax(0, 1fr); }
+.cam.land { grid-template-columns: minmax(0, 1fr) clamp(52px, 19%, 92px); }
+.cam-screen { background: #000; padding: 2px; border-radius: 5px; aspect-ratio: 3 / 4; display: grid; min-width: 0; transition: aspect-ratio .6s cubic-bezier(.3, .1, .2, 1); }
+.cam-screen .sd-screen { border-radius: 3px; }
+.cam-ctl { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.cam.port .cam-ctl { flex-direction: row; padding: 2px 6px; }
+.cam.land .cam-ctl { flex-direction: column; padding: 6px 0; }
+.cam-dots { display: flex; gap: 3px; }
+.cam-dots i { width: 6px; height: 6px; border: 1px solid #000; border-radius: 1px; }
+.cam-keys { display: flex; align-items: center; gap: 7px; }
+.cam.land .cam-keys { flex-direction: column; }
+.cam-key { width: clamp(16px, 2.2vw, 22px); aspect-ratio: 1; border-radius: 50%; border: 1px solid #000; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px rgba(0, 0, 0, .28); }
+.cam-led { width: 12px; height: 6px; border-radius: 3px; border: 1px solid #000; }
+.cam-grid { display: grid; grid-template-columns: repeat(3, 3px); gap: 4px; }
+.cam-grid i { width: 3px; height: 3px; border-radius: 50%; background: #000; }
+.cam-dial { width: clamp(36px, 5vw, 50px); aspect-ratio: 1; border-radius: 50%; border: 1px solid #000; display: grid; place-items: center; box-shadow: inset 0 0 0 5px #fff, inset 0 0 0 6px rgba(0, 0, 0, .28); }
+.cam-dial i { width: 42%; aspect-ratio: 1; border-radius: 50%; border: 1px solid #000; }
+@media (prefers-reduced-motion: reduce) { .cam-screen { transition: none; } }
+
+/* version 61: smaller records on the shelf, and they squeeze rather than spill out of a cubby */
+.vcub { gap: 2px; }
+.vrec { flex: 0 1 auto; width: clamp(13px, 1.3vw, 19px); min-width: 7px; height: 70%; border-width: 1px; }
+.vrec span { font-size: 8px; }
+.vrec:hover, .vrec:focus-visible { transform: translateY(-9%); }
+.vrec.plain { width: clamp(6px, .6vw, 9px); min-width: 4px; }
+.vrec.plain.lean, .vrec.plain.lean:hover { margin-left: 3px; margin-right: 9px; }
+.vcub.right .vrec.plain.lean, .vcub.right .vrec.plain.lean:hover { margin-left: 9px; margin-right: 3px; }
+@media (max-width: 760px) {
+  .vrec { width: 14px; height: 68%; }
+  .vrec.plain { width: 6px; }
+}
+/* version 62: the camera's back in the manner of a compact: black body, details over the picture, a working wheel */
+.sd-frame.cam { background: #111; border-color: #000; color: #fff; }
+.sd-frame.cam::before { background: #111; border-color: #000; right: 30%; width: 12%; }
+.sd-frame.cam::after { content: ''; position: absolute; top: -10px; right: 7%; width: 17%; height: 10px; border-radius: 3px 3px 0 0; background: repeating-linear-gradient(90deg, #111 0 2px, #555 2px 3px); } /* the knurled dial on top */
+.cam.land { grid-template-columns: minmax(0, 1fr) clamp(74px, 24%, 118px); }
+.cam-screen { position: relative; background: #000; padding: 0; border-radius: 4px; box-shadow: 0 0 0 1px #3a3a3a; overflow: hidden; }
+.cam-screen .sd-screen { background: #000; border-radius: 0; }
+.cam-hud { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: clamp(6px, 2.2%, 12px); pointer-events: none; opacity: 0; transition: opacity .5s ease;
+  font-family: var(--font-sans); font-weight: 600; font-size: clamp(9px, 1.25vw, 13px); line-height: 1; color: #fff; text-shadow: 0 0 2px #000, 0 1px 2px #000; }
+.cam-screen.hud-on .cam-hud, .cam-screen:hover .cam-hud { opacity: 1; }
+.hud-row { display: flex; align-items: center; gap: 8px; }
+.hud-row.foot { justify-content: space-between; }
+.hud-av { font-size: 1.5em; }
+.hud-batt { display: inline-flex; gap: 1px; padding: 1px; border: 1px solid #fff; box-shadow: 0 0 2px #000; }
+.hud-batt i { width: 4px; height: 6px; background: #fff; }
+.hud-box { padding: 3px 5px; border: 1px solid #fff; background: rgba(0, 0, 0, .35); white-space: nowrap; }
+.hud-box.soft { background: rgba(0, 0, 0, .55); border-color: transparent; }
+.hud-row > .hud-box:last-child { margin-left: auto; }
+.hud-row.foot > .hud-box:last-child { margin-left: 0; }
+.hud-scale { letter-spacing: .02em; white-space: nowrap; overflow: hidden; }
+.cam-ctl { color: #fff; }
+.cam.land .cam-ctl { justify-content: space-evenly; }
+.cam-keys { gap: clamp(6px, 1.6vw, 12px); }
+.cam.land .cam-keys { flex-direction: row; }
+.cam-key { width: clamp(24px, 3.4vw, 32px); aspect-ratio: 1; border-radius: 50%; border: 1px solid #777; box-shadow: none; background: #1c1c1c; color: #fff; display: grid; place-items: center; font-style: normal; font-size: 12px; line-height: 1; padding: 0; }
+.cam-key.rec::after { content: ''; width: 34%; aspect-ratio: 1; border-radius: 50%; background: #fff; }
+button.cam-key { cursor: pointer; font: inherit; font-size: 7px; letter-spacing: .04em; }
+button.cam-key svg { width: 8px; height: auto; }
+button.cam-key:hover, button.cam-key:focus-visible { background: #fff; color: #000; }
+/* the wheel: a knurled ring with four places to press and SET in the middle */
+.cam-dial { position: relative; width: clamp(64px, 16vw, 92px); aspect-ratio: 1; border-radius: 50%; border: 0; display: block; flex: none;
+  background: radial-gradient(circle, #1c1c1c 0 63%, transparent 64%), repeating-conic-gradient(#111 0 4deg, #666 4deg 6deg); box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #777; }
+.cam-dial .dz { position: absolute; display: grid; place-items: center; background: none; border: 0; padding: 0; color: #fff; cursor: pointer; }
+.cam-dial .dz svg { width: 7px; height: auto; }
+.cam-dial .dz.left { left: 0; top: 22%; bottom: 22%; width: 34%; }
+.cam-dial .dz.right { right: 0; top: 22%; bottom: 22%; width: 34%; }
+.cam-dial .dz.up { top: 0; left: 22%; right: 22%; height: 30%; }
+.cam-dial .dz.down { bottom: 0; left: 22%; right: 22%; height: 30%; }
+.cam-dial .dz:hover, .cam-dial .dz:focus-visible { color: #bbb; outline: none; }
+.cam-dial .dz.left:active svg { transform: translateX(-2px); } .cam-dial .dz.right:active svg { transform: translateX(2px); }
+.cam-dial .dz.set { left: 31%; top: 31%; width: 38%; height: 38%; border-radius: 50%; border: 1px solid #777; background: #1c1c1c; font: inherit; font-size: clamp(7px, 1vw, 9px); letter-spacing: .04em; }
+.cam-dial .dz.set:hover, .cam-dial .dz.set:focus-visible { background: #fff; color: #000; }
+.cam-dial:active { transform: scale(.98); }
+/* version 63: held upright, the camera has been turned a quarter clockwise, so what was along its top (the
+   shutter button and the knurled dial) is now down its right side, towards the bottom */
+.sd-frame.cam.port::before { top: auto; right: -8px; bottom: 30%; width: 8px; height: 12%; border: 1px solid #000; border-left: 0; border-radius: 0 6px 6px 0; }
+.sd-frame.cam.port::after { top: auto; right: -10px; bottom: 7%; width: 10px; height: 17%; border-radius: 0 3px 3px 0; background: repeating-linear-gradient(180deg, #111 0 2px, #555 2px 3px); }
+/* version 64: pictures inside one record. Arrows on the sleeve and a counter, shown only when there is more than one. */
+.vslide, .vcount { display: none; position: absolute; z-index: 2; }
+.vnow.multi .vslide { display: grid; }
+.vnow.multi .vcount { display: block; }
+.vslide { top: 50%; transform: translateY(-50%); width: 36px; height: 36px; place-items: center; background: #000; color: #fff; border: 0; padding: 0; cursor: pointer; }
+.vslide svg { width: 9px; height: auto; }
+.vslide.prev { left: 8px; }
+.vslide.next { right: calc(17% + 8px); }
+.vslide:hover, .vslide:focus-visible { background: #fff; color: #000; box-shadow: inset 0 0 0 2px #000; }
+.vcount { left: 8px; bottom: 8px; background: #000; color: #fff; font-size: 11px; line-height: 1; padding: 5px 8px; }
+@media (max-width: 760px) { .vslide.next { right: calc(19% + 8px); } .vslide { width: 32px; height: 32px; } }
+
+/* version 65: computers and laptops. Each showpiece is sized from the height of the screen as well as its
+   width, so the whole of it fits on a laptop; and the records are laid out with the one playing on the left,
+   its description under it, and a smaller shelf on the right that enlarges the cubby you point at. */
+@media (min-width: 761px) {
+  .sd-view { max-width: min(520px, calc(58vh * var(--r, .76) + 126px)); }
+  .sd-view.wide { max-width: min(660px, calc(50vh * var(--r, 1.78) + 230px)); }
+  .cd-deck { max-width: calc(54vh * var(--r, 1.778)); }
+  .cdw { align-items: start; }
+
+  .vshelf { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: clamp(28px, 4vw, 70px); align-items: start; max-width: 1320px; }
+  .vstage { grid-template-columns: minmax(0, 1fr); gap: clamp(16px, 2vw, 28px); padding: 0; align-items: start; }
+  .vnow { max-width: calc(50vh * var(--r, 1.778) / .83); }
+  .vinfo h3 { font-size: clamp(22px, 2.3vw, 38px); }
+  .vunit { padding: 14px 0 12px; }
+  .vcub { height: clamp(78px, 8.4vw, 118px); padding: 0 clamp(6px, .8vw, 12px); border-top-width: 2px; position: relative; background: #fff; transition: transform .28s cubic-bezier(.2, .8, .2, 1), box-shadow .28s ease; transform-origin: 50% 100%; }
+  .vcub.floor { border-bottom-width: 2px; }
+  .vpost { width: 4px; margin-left: -2px; }
+  .vpost:last-of-type { margin-left: -4px; }
+  .vrec { width: clamp(10px, 1vw, 15px); }
+  .vrec span { font-size: 7px; }
+  .vrec.plain { width: clamp(5px, .5vw, 7px); }
+  /* pointing at a cubby brings it forward at nearly twice the size, so its spines can be read and picked */
+  .vcub:hover, .vcub:focus-within { transform: scale(1.75); z-index: 4; box-shadow: 0 0 0 1px #000, 0 10px 26px -8px rgba(0, 0, 0, .45); }
+  .vcub:nth-child(3n + 1):hover, .vcub:nth-child(3n + 1):focus-within { transform-origin: 0 100%; }
+  .vcub:nth-child(3n):hover, .vcub:nth-child(3n):focus-within { transform-origin: 100% 100%; }
+}
+@media (min-width: 761px) and (prefers-reduced-motion: reduce) { .vcub { transition: none; } }
+/* version 66: on computers the shelf fills the whole right-hand side, top to bottom, beside the record and its description */
+@media (min-width: 761px) {
+  .vshelf { align-items: stretch; }
+  .vunit { height: 100%; grid-auto-rows: minmax(0, 1fr); align-content: stretch; }
+  .vcub { height: auto; min-height: clamp(110px, 12vw, 170px); padding: 0 clamp(8px, 1vw, 16px); }
+  .vrec { width: clamp(14px, 1.35vw, 22px); height: 74%; max-height: 300px; }
+  .vrec span { font-size: clamp(8px, .72vw, 11px); }
+  .vrec.plain { width: clamp(6px, .6vw, 10px); }
+  .vcub:hover, .vcub:focus-within { transform: scale(1.18); }
+}
+/* version 67: no zoom on the shelf. A cubby stays put when pointed at. */
+@media (min-width: 761px) {
+  .vcub, .vcub:hover, .vcub:focus-within { transform: none; box-shadow: none; z-index: auto; transition: none; }
+}

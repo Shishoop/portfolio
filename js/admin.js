@@ -58,9 +58,11 @@
   }
 
   /* ---------- shell ---------- */
-  var VIEWS = [['projects', 'Projects'], ['texts', 'Site texts'], ['look', 'Look & sound'], ['contact', 'Contact info'], ['messages', 'Messages'], ['backup', 'Backup']];
+  var VIEWS = [['projects', 'Projects'], ['texts', 'Site texts'], ['look', 'Look & sound'], ['contact', 'Contact info'], ['messages', 'Messages'], ['chats', 'Chats'], ['backup', 'Backup']];
+  var chatTimers = [];
   function render() {
-    var body = ({ projects: projectsView, texts: textsView, look: lookView, contact: contactView, messages: messagesView, backup: backupView })[view]();
+    chatTimers.forEach(clearInterval); chatTimers = []; // leaving Chats stops it asking for new messages
+    var body = ({ projects: projectsView, texts: textsView, look: lookView, contact: contactView, messages: messagesView, chats: chatsView, backup: backupView })[view]();
     app.replaceChildren(
       h('header', { class: 'top' },
         h('a', { class: 'brand', href: 'index.html' }, h('img', { src: 'assets/flower.png', alt: '' }), 'Admin'),
@@ -138,7 +140,14 @@
     var link = h('input', { type: 'url', value: p.link, placeholder: 'https://' });
     var published = h('input', { type: 'checkbox' });
     published.checked = p.published;
-    function label() { linkLabel.textContent = category.value === 'video' ? 'Video link (YouTube, Vimeo or .mp4)' : 'Project link (optional)'; }
+    var colorLabel = h('span'), colorHint = h('span');
+    function label() {
+      linkLabel.textContent = category.value === 'video' ? 'Video link (YouTube, Vimeo or .mp4)' : 'Project link (optional)';
+      var sd = category.value === 'graphic';
+      colorLabel.textContent = sd ? 'SD card colour' : 'Folder colour';
+      colorHint.textContent = sd ? 'Use this colour for its SD card (untick for the automatic grey)' : 'Use this colour (untick for the default shade)';
+      if (!custom.checked) color.value = sd && /^#[0-9a-f]{6}$/i.test(C.site.sdColor || '') ? C.site.sdColor : Store.shade(category.value);
+    }
     category.addEventListener('change', label); label();
 
     function drawThumbs() {
@@ -146,6 +155,13 @@
       p.images.forEach(function (ref, i) {
         thumbs.append(h('div', { class: 'thumb' + (i === 0 ? ' first' : '') }, img(ref, '', ''),
           h('button', { type: 'button', class: 'rm', 'aria-label': 'Remove image', text: '✕', onclick: function () { p.images.splice(i, 1); drawThumbs(); } }),
+          h('button', { type: 'button', class: 'ed', text: 'Crop', 'aria-label': 'Crop or rotate image', onclick: function () {
+            editImage(ref).then(function (fresh) {
+              if (!fresh) return;
+              if (added.indexOf(ref) >= 0) Store.deleteImage(ref); // an upload from this sitting that is being replaced
+              added.push(fresh); p.images[i] = fresh; drawThumbs();
+            });
+          } }),
           i > 0 ? h('button', { type: 'button', class: 'mv', 'aria-label': 'Move image earlier', text: '◀', onclick: function () { p.images.splice(i - 1, 0, p.images.splice(i, 1)[0]); drawThumbs(); } }) : h('span', { class: 'tagc', text: 'cover' })));
       });
     }
@@ -173,7 +189,7 @@
       added.forEach(function (r) { Store.deleteImage(r); });
       close();
     }
-    function key(e) { if (e.key === 'Escape') cancel(); }
+    function key(e) { if (e.key === 'Escape' && !document.querySelector('.crop-over')) cancel(); }
     var del = h('button', { class: 'btn ghost', type: 'button', text: 'Delete project', onclick: function () {
       if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Confirm delete'; return; }
       original.images.concat(added).forEach(function (r) { Store.deleteImage(r); });
@@ -198,10 +214,10 @@
     } },
       bar(isNew ? 'New project' : 'Edit project', cancel),
       h('div', { class: 'cols' },
-        h('div', null, drop, thumbs, h('p', { class: 'note', text: 'The first image is the cover.' })),
+        h('div', null, drop, thumbs, h('p', { class: 'note', text: 'The first image is the cover. Use Crop on any image to trim it to a shape or turn it.' })),
         h('div', { class: 'form' },
           field('Title', title), field('Your role on it', role), field('Category', category), field('Description', desc),
-          h('div', { class: 'field' }, 'Folder colour', h('div', { class: 'color-row' }, color, h('label', { class: 'check' }, custom, 'Use this colour (untick for the default shade)'))),
+          h('div', { class: 'field' }, colorLabel, h('div', { class: 'color-row' }, color, h('label', { class: 'check' }, custom, colorHint))),
           h('label', { class: 'field' }, linkLabel, link),
           h('label', { class: 'check' }, published, 'Published (visible on the site)'),
           note,
@@ -211,6 +227,157 @@
     drawThumbs();
     document.body.appendChild(overlay);
     title.focus();
+  }
+
+  /* ---------- crop and rotate ---------- */
+  // Opens a picture for cropping and turning. Resolves with the new picture (a file ready to save), or null
+  // if it was cancelled. The crop box can be dragged and resized freely, or held to a shape (square, 4:3,
+  // 16:9 and so on); the picture can be turned a quarter at a time.
+  var SHAPES = [['Free', 0], ['Original', -1], ['1:1', 1], ['4:3', 4 / 3], ['3:4', 3 / 4], ['16:9', 16 / 9], ['9:16', 9 / 16], ['3:2', 3 / 2], ['2:3', 2 / 3]];
+  function imageEditor(ref) {
+    return Store.url(ref).then(function (u) {
+      // the picture is fetched as a file first, so it can be redrawn and saved wherever it is stored
+      return fetch(u).then(function (r) { if (!r.ok) throw new Error('load'); return r.blob(); });
+    }).then(function (file) {
+      return new Promise(function (resolve, reject) {
+        var pic = new Image(), src = URL.createObjectURL(file);
+        pic.onload = function () { resolve({ pic: pic, type: file.type, src: src }); };
+        pic.onerror = function () { reject(new Error('load')); };
+        pic.src = src;
+      });
+    }).then(function (got) {
+      return new Promise(function (resolve) {
+        var pic = got.pic, turn = 0, ratio = 0, DW = 0, DH = 0, box = { x: 0, y: 0, w: 0, h: 0 }, MIN = 28, opener = document.activeElement;
+        var view = h('canvas'), frame = h('div', { class: 'crop-box' }), stage = h('div', { class: 'crop-stage' }, view, frame);
+        var size = h('span', { class: 'note crop-size' });
+        ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].forEach(function (d) { frame.append(h('i', { class: 'crop-h ' + d, 'data-dir': d })); });
+        function turned() { return turn % 2 ? { w: pic.naturalHeight, h: pic.naturalWidth } : { w: pic.naturalWidth, h: pic.naturalHeight }; }
+        function drawTurned(ctx, w, hh) { // the whole picture, turned, filling w × hh
+          ctx.save();
+          ctx.translate(w / 2, hh / 2); ctx.rotate(turn * Math.PI / 2);
+          var a = turn % 2 ? hh : w, b = turn % 2 ? w : hh;
+          ctx.drawImage(pic, -a / 2, -b / 2, a, b);
+          ctx.restore();
+        }
+        function place() {
+          frame.style.left = box.x + 'px'; frame.style.top = box.y + 'px'; frame.style.width = box.w + 'px'; frame.style.height = box.h + 'px';
+          var t = turned(), k = t.w / DW;
+          size.textContent = Math.round(box.w * k) + ' × ' + Math.round(box.h * k) + ' px';
+        }
+        function fill(r) { // the biggest box of that shape, in the middle
+          if (!r) { box = { x: 0, y: 0, w: DW, h: DH }; }
+          else { var w = Math.min(DW, DH * r), hh = w / r; box = { x: (DW - w) / 2, y: (DH - hh) / 2, w: w, h: hh }; }
+          place();
+        }
+        function layout() {
+          var t = turned(), room = form.querySelector('.crop-room'), maxW = Math.max(160, room.clientWidth), maxH = Math.max(160, Math.min(window.innerHeight * 0.52, 560));
+          var k = Math.min(maxW / t.w, maxH / t.h, 1), old = DW ? { x: box.x / DW, y: box.y / DH, w: box.w / DW, h: box.h / DH } : null;
+          DW = Math.round(t.w * k); DH = Math.round(t.h * k);
+          var dpr = Math.min(2, window.devicePixelRatio || 1);
+          view.width = Math.round(DW * dpr); view.height = Math.round(DH * dpr);
+          view.style.width = stage.style.width = DW + 'px'; view.style.height = stage.style.height = DH + 'px';
+          drawTurned(view.getContext('2d'), view.width, view.height);
+          if (old) { box = { x: old.x * DW, y: old.y * DH, w: old.w * DW, h: old.h * DH }; place(); }
+        }
+        function shape(r) { ratio = r === -1 ? turned().w / turned().h : r; fill(ratio); }
+        function rotate(by) {
+          turn = (turn + by + 4) % 4;
+          DW = 0; layout();
+          if (chosen === -1) ratio = turned().w / turned().h; // "Original" follows the picture; a chosen shape such as 16:9 stays as it is
+          fill(ratio);
+        }
+        // dragging: the middle moves the box, a handle resizes it from the opposite side
+        var drag = null;
+        frame.addEventListener('pointerdown', function (e) {
+          e.preventDefault();
+          var r = stage.getBoundingClientRect();
+          drag = { dir: e.target.getAttribute('data-dir') || 'move', px: e.clientX - r.left, py: e.clientY - r.top, box: { x: box.x, y: box.y, w: box.w, h: box.h } };
+          frame.setPointerCapture(e.pointerId);
+        });
+        frame.addEventListener('pointermove', function (e) {
+          if (!drag) return;
+          var r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, o = drag.box, d = drag.dir;
+          if (d === 'move') {
+            box.x = Math.max(0, Math.min(DW - o.w, o.x + px - drag.px)); box.y = Math.max(0, Math.min(DH - o.h, o.y + py - drag.py));
+            return place();
+          }
+          var L = o.x, T = o.y, R = o.x + o.w, B = o.y + o.h;
+          if (d.indexOf('w') >= 0) L = Math.max(0, Math.min(R - MIN, px));
+          if (d.indexOf('e') >= 0) R = Math.min(DW, Math.max(L + MIN, px));
+          if (d.indexOf('n') >= 0) T = Math.max(0, Math.min(B - MIN, py));
+          if (d.indexOf('s') >= 0) B = Math.min(DH, Math.max(T + MIN, py));
+          if (ratio) {
+            var w = R - L, hh = B - T, cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+            if (d === 'n' || d === 's') { // a top or bottom handle: the width follows, staying centred
+              w = Math.min(hh * ratio, 2 * Math.min(cx, DW - cx)); hh = w / ratio;
+              L = cx - w / 2; R = cx + w / 2; if (d === 'n') T = B - hh; else B = T + hh;
+            } else if (d === 'e' || d === 'w') {
+              hh = Math.min(w / ratio, 2 * Math.min(cy, DH - cy)); w = hh * ratio;
+              T = cy - hh / 2; B = cy + hh / 2; if (d === 'w') L = R - w; else R = L + w;
+            } else { // a corner: held to the shape, pinned at the opposite corner
+              hh = w / ratio;
+              var room = d.indexOf('n') >= 0 ? o.y + o.h : DH - o.y;
+              if (hh > room) { hh = room; w = hh * ratio; }
+              if (d.indexOf('w') >= 0) L = R - w; else R = L + w;
+              if (d.indexOf('n') >= 0) T = B - hh; else B = T + hh;
+            }
+          }
+          box = { x: L, y: T, w: R - L, h: B - T };
+          place();
+        });
+        var stop = function () { drag = null; };
+        frame.addEventListener('pointerup', stop); frame.addEventListener('pointercancel', stop);
+
+        var chosen = 0, chips = h('div', { class: 'crop-shapes', role: 'group', 'aria-label': 'Crop shape' }, SHAPES.map(function (sh) {
+          return h('button', { type: 'button', text: sh[0], 'aria-pressed': String(sh[1] === 0), onclick: function () { chosen = sh[1]; shape(sh[1]); mark(); } });
+        }));
+        function mark() { Array.prototype.forEach.call(chips.children, function (b, i) { b.setAttribute('aria-pressed', String(SHAPES[i][1] === chosen)); }); }
+        function done(result) {
+          document.removeEventListener('keydown', key, true); window.removeEventListener('resize', layout);
+          URL.revokeObjectURL(got.src);
+          overlay.remove();
+          if (opener && opener.focus) opener.focus();
+          resolve(result);
+        }
+        function key(e) { if (e.key === 'Escape') { e.stopPropagation(); done(null); } }
+        var form = h('form', { class: 'win crop', novalidate: true, onsubmit: function (e) {
+          e.preventDefault();
+          var t = turned(), k = t.w / DW, cw = Math.max(1, Math.round(box.w * k)), ch = Math.max(1, Math.round(box.h * k));
+          var fit = Math.min(1, 2400 / Math.max(cw, ch)); // nothing bigger than 2400 px a side is kept
+          var out = document.createElement('canvas'), ctx = out.getContext('2d');
+          out.width = Math.round(cw * fit); out.height = Math.round(ch * fit);
+          var png = got.type === 'image/png';
+          if (!png) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out.width, out.height); }
+          ctx.scale(fit, fit); ctx.translate(-box.x * k, -box.y * k);
+          drawTurned(ctx, t.w, t.h);
+          out.toBlob(function (b) { done(b); }, png ? 'image/png' : 'image/jpeg', 0.92);
+        } },
+          bar('Crop and rotate', function () { done(null); }),
+          h('div', { class: 'crop-body' },
+            h('div', { class: 'crop-room' }, stage),
+            chips,
+            h('div', { class: 'actions' },
+              h('div', { class: 'crop-turn' },
+                h('button', { type: 'button', class: 'btn ghost', text: '⟲ Rotate left', onclick: function () { rotate(-1); } }),
+                h('button', { type: 'button', class: 'btn ghost', text: 'Rotate right ⟳', onclick: function () { rotate(1); } }),
+                size),
+              h('div', { class: 'crop-turn' },
+                h('button', { type: 'button', class: 'btn ghost', text: 'Cancel', onclick: function () { done(null); } }),
+                h('button', { type: 'submit', class: 'btn', text: 'Apply' })))));
+        var overlay = h('div', { class: 'overlay-admin crop-over', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Crop and rotate' }, form);
+        document.addEventListener('keydown', key, true);
+        window.addEventListener('resize', layout);
+        document.body.appendChild(overlay);
+        layout(); fill(0);
+      });
+    });
+  }
+  // Runs the editor on a saved picture and saves the result, giving back the new picture's reference.
+  function editImage(ref) {
+    return imageEditor(ref).then(function (blob) {
+      if (!blob) return null;
+      return Store.putImage(blob);
+    }, function () { say("Couldn't open that picture for editing. Upload it again and try once more.", true); return null; });
   }
 
   /* ---------- text forms ---------- */
@@ -248,6 +415,14 @@
         h('div', { class: 'pic' }, C.site.portrait ? img(C.site.portrait, '', 'Portrait') : null),
         h('div', null,
           h('label', { class: 'btn ghost' }, file, C.site.portrait ? 'Replace portrait' : 'Upload portrait'),
+          C.site.portrait ? h('button', { type: 'button', class: 'linkish', text: 'Crop / rotate', onclick: function () {
+            var old = C.site.portrait;
+            editImage(old).then(function (fresh) {
+              if (!fresh) return;
+              C.site.portrait = fresh;
+              persist('Portrait saved').then(function () { Store.deleteImage(old); draw(); });
+            });
+          } }) : null,
           C.site.portrait ? h('button', { type: 'button', class: 'linkish', text: 'Remove', onclick: function () {
             Store.deleteImage(C.site.portrait); C.site.portrait = ''; persist('Portrait removed').then(draw);
           } }) : null,
@@ -267,7 +442,7 @@
   function contactView() {
     return textForm('Contact info', [
       ['contactHeading', 'Contact page heading'], ['cardName', 'Name on the calling card'], ['contactBlurb', 'Contact page intro', 'long'],
-      ['email', 'Email', 'email'], ['handle', 'Handle'],
+      ['email', 'Email shown on the site', 'email'], ['notifyEmail', 'Email that gets a notice when someone writes or starts a chat (blank for none)', 'email'], ['handle', 'Handle'],
       ['linkedin', 'Linkedin link', 'url'], ['facebook', 'Facebook link', 'url'], ['instagram', 'Instagram link', 'url']
     ]);
   }
@@ -275,7 +450,7 @@
   /* ---------- look & sound ---------- */
   // What each setting is when nothing has been changed. "Reset" puts these back.
   var LOOK = { tubeName: '', showName: true, showTube: true, pourIn: 1.5, pourOut: 1.5, nameIn: 1.5, nameOut: 0.7, nameEarly: true,
-    liquidOn: true, liquidSize: 1, liquidSpeed: 1, liquidTilt: true, introOn: true, chatOn: true, chatHello: '', navSide: 'bottom', songVolume: 0.8, songBeat: 1 };
+    liquidOn: true, liquidSize: 1, liquidSpeed: 1, liquidTilt: true, introOn: true, introStyle: 'liquid', sdColor: '#c9c9c9', chatOn: true, chatHello: '', navSide: 'bottom', songVolume: 0.8, songBeat: 1 };
   function lookView() {
     var s = C.site, get = {};
     function tick(key, label) {
@@ -303,6 +478,13 @@
       h('option', { value: 'right', text: 'Down the right side (one-handed)' }));
     side.value = s.navSide === 'right' ? 'right' : 'bottom';
     get.navSide = function () { return side.value; };
+    var introKind = h('select', null,
+      h('option', { value: 'liquid', text: 'A liquid loading circle' }),
+      h('option', { value: 'word', text: 'A word to click (the older intro)' }));
+    introKind.value = s.introStyle === 'word' ? 'word' : 'liquid';
+    get.introStyle = function () { return introKind.value; };
+    var sdCol = h('input', { type: 'color', 'aria-label': 'SD card colour' });
+    sdCol.value = /^#[0-9a-f]{6}$/i.test(s.sdColor || '') ? s.sdColor : '#c9c9c9';
     var hello = h('input', { type: 'text', placeholder: 'Hi, I am ' + (s.name || s.cardName) + "'s assistant…" });
     hello.value = s.chatHello || '';
     get.chatHello = function () { return hello.value.trim(); };
@@ -370,7 +552,8 @@
       field('Its opening line (leave blank for the built-in one)', hello),
       h('p', { class: 'note', text: 'The chat answers from your roles, projects, tools, bio and contact details. When a visitor asks for you, their message arrives under Messages.' }),
       h('h2', { text: 'Intro' }),
-      tick('introOn', 'Show the intro word before the site opens'),
+      tick('introOn', 'Show an intro before the site opens'),
+      field('Which intro', introKind),
       h('h2', { text: 'Song' }),
       h('p', { class: 'note', text: 'Upload a song and a sound button appears on the site. Visitors tap it to play or mute, and the cover liquid beats in time with it. Browsers do not allow sound before a tap, so it always starts muted.' }),
       songBox,
@@ -405,6 +588,88 @@
     }
     draw();
     return h('div', null, h('h1', { text: 'Messages' }), list);
+  }
+
+  /* ---------- chats ---------- */
+  // Live conversations started from the chat card. The list and the open conversation both ask the server
+  // for anything new every few seconds, which is also what tells the visitor that you are online.
+  var openChat = '';
+  function chatsView() {
+    var list = h('div', { class: 'chat-list' }, h('p', { class: 'note', text: 'Loading…' }));
+    var pane = h('div', { class: 'chat-pane' });
+    var wrap = h('div', { class: 'chats' + (openChat ? ' reading' : '') }, list, pane);
+    var known = {}, after = 0, log = null;
+    function when(t) { var d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString(); }
+    function drawList(chats) {
+      known = {};
+      chats.forEach(function (c) { known[c.id] = c; });
+      if (!chats.length) { list.replaceChildren(h('p', { class: 'note', text: 'No chats yet. When a visitor asks the chat card to talk to you, the conversation shows up here.' })); return; }
+      list.replaceChildren.apply(list, chats.map(function (c) {
+        return h('button', { type: 'button', class: 'chat-row' + (c.id === openChat ? ' on' : '') + (c.unread && c.lastWho === 'v' && c.id !== openChat ? ' unread' : ''), onclick: function () { open(c.id); } },
+          h('span', { class: 'who' }, h('b', { text: c.name }), c.here ? h('i', { class: 'here', title: 'On the site now' }) : null, h('time', { text: when(c.last) })),
+          h('span', { class: 'last', text: (c.lastWho === 'a' ? 'You: ' : '') + c.lastText }));
+      }));
+    }
+    function refreshList() {
+      Store.chat.list().then(function (j) { drawList(j.chats); }, function (e) {
+        if (e && e.status === 401) { say('Your session ended. Sign in again.', true); start(); }
+      });
+    }
+    function line(m) {
+      if (m.w === 's') return h('details', { class: 'chat-ctx' }, h('summary', { text: 'What they asked the bot first' }), h('pre', { text: m.x }));
+      return h('div', { class: 'chat-b ' + (m.w === 'a' ? 'you' : 'bot') }, h('span', { text: m.x }), h('time', { text: when(m.t) }));
+    }
+    function refreshThread() {
+      if (!openChat || !log) return;
+      var id = openChat;
+      Store.chat.thread(id, after).then(function (j) {
+        if (id !== openChat) return;
+        if (j.gone) { openChat = ''; render(); return; }
+        if (j.messages.length) { j.messages.forEach(function (m) { log.append(line(m)); }); log.scrollTop = log.scrollHeight; }
+        after = j.next;
+        var st = pane.querySelector('.chat-here');
+        if (st) { st.textContent = j.online ? 'On the site now' : 'Not on the site right now'; st.classList.toggle('on', !!j.online); }
+      }, function () {});
+    }
+    function open(id) {
+      openChat = id; after = 0;
+      wrap.classList.add('reading');
+      var c = known[id] || { name: 'Visitor', email: '' };
+      log = h('div', { class: 'chat-log', role: 'log', 'aria-live': 'polite' });
+      var input = h('textarea', { rows: '2', placeholder: 'Write a reply', 'aria-label': 'Your reply' });
+      var del = h('button', { type: 'button', class: 'linkish', text: 'Delete chat', onclick: function () {
+        if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Confirm delete'; return; }
+        Store.chat.remove(id).then(function () { openChat = ''; say('Chat deleted'); render(); });
+      } });
+      function send() {
+        var text = input.value.trim();
+        if (!text) return;
+        input.value = '';
+        Store.chat.reply(id, text).then(refreshThread, function () { input.value = text; say("Couldn't send. Try again.", true); });
+      }
+      input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+      pane.replaceChildren(
+        h('div', { class: 'chat-head' },
+          h('button', { type: 'button', class: 'linkish chat-up', text: '← All chats', onclick: function () { openChat = ''; wrap.classList.remove('reading'); pane.replaceChildren(); log = null; refreshList(); } }),
+          h('div', null, h('b', { text: c.name }), ' ', c.email ? h('a', { href: 'mailto:' + c.email, text: c.email }) : null, h('span', { class: 'chat-here', text: '' })),
+          del),
+        log,
+        h('form', { class: 'chat-reply', onsubmit: function (e) { e.preventDefault(); send(); } }, input, h('button', { class: 'btn', type: 'submit', text: 'Send' })),
+        h('p', { class: 'note', text: 'Enter sends, Shift+Enter starts a new line. They only see your reply live while the site is open on their side; otherwise use their email.' }));
+      refreshThread();
+      refreshList();
+      input.focus();
+    }
+    Store.chat.status().then(function (live) {
+      if (!live) {
+        wrap.replaceChildren(h('p', { class: 'lead', text: 'Live chat is not switched on yet. It needs a small free database (Upstash Redis) connected to this project in Vercel: Storage → Create → Upstash for Redis → connect it to the project, then redeploy. Until then, visitors who ask for you are sent to Messages instead.' }));
+        return;
+      }
+      refreshList();
+      if (openChat) open(openChat);
+      chatTimers.push(setInterval(refreshList, 5000), setInterval(refreshThread, 3000));
+    });
+    return h('div', null, h('h1', { text: 'Chats' }), wrap);
   }
 
   /* ---------- backup ---------- */
