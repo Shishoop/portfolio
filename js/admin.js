@@ -4,6 +4,7 @@
   var app = document.getElementById('app');
   var C, view = 'projects', cat = 'graphic';
   function categoriesOf(p) { return Array.isArray(p.categories) ? p.categories : (p.category ? [p.category] : []); }
+  function locationOf(p) { return p.location || p.category || CATS[0]; }
   var status = h('p', { class: 'toast', role: 'status' });
 
   function say(text, bad) {
@@ -134,7 +135,7 @@
 
   function editor(original) {
     var isNew = !original;
-    var p = original ? JSON.parse(JSON.stringify(original)) : { id: Store.uid(), category: cat, categories: [cat], title: '', description: '', images: [], link: '', published: true };
+    var p = original ? JSON.parse(JSON.stringify(original)) : { id: Store.uid(), category: cat, categories: [cat], location: cat, title: '', description: '', images: [], link: '', published: true };
     var added = [], opener = document.activeElement;
     var note = h('p', { class: 'note err', role: 'alert' });
     var thumbs = h('div', { class: 'thumbs' });
@@ -144,6 +145,7 @@
     var custom = h('input', { type: 'checkbox' });
     custom.checked = !!p.color;
     color.addEventListener('input', function () { custom.checked = true; });
+    var location = h('select', null, CATS.map(function (c, i) { return h('option', { value: c, selected: c === locationOf(p), text: C.site.roles[i] }); }));
     var category = h('select', { multiple: true, size: CATS.length }, CATS.map(function (c, i) { return h('option', { value: c, selected: categoriesOf(p).indexOf(c) >= 0, text: C.site.roles[i] }); }));
     var desc = h('textarea', { placeholder: 'What the project was and what you did' });
     desc.value = p.description;
@@ -214,7 +216,7 @@
       if (link.value.trim() && !/^(https?:\/\/|assets\/)/i.test(link.value.trim())) { note.textContent = 'Links need to start with https://'; link.focus(); return; } // (a file that ships with the site, under assets/, is fine too)
       var selectedCategories = Array.prototype.map.call(category.selectedOptions, function (o) { return o.value; });
       if (!selectedCategories.length) { note.textContent = 'Choose at least one category.'; category.focus(); return; }
-      p.title = title.value.trim(); p.role = role.value.trim(); p.color = custom.checked ? color.value : ''; p.categories = selectedCategories; p.category = selectedCategories.indexOf(p.category) >= 0 ? p.category : selectedCategories[0]; p.description = desc.value.trim();
+      p.title = title.value.trim(); p.role = role.value.trim(); p.color = custom.checked ? color.value : ''; p.location = location.value; p.categories = selectedCategories; p.category = selectedCategories.indexOf(p.category) >= 0 ? p.category : selectedCategories[0]; p.description = desc.value.trim();
       p.link = link.value.trim(); p.published = published.checked;
       if (isNew) C.projects.push(p);
       else {
@@ -229,7 +231,7 @@
       h('div', { class: 'cols' },
         h('div', null, drop, thumbs, h('p', { class: 'note', text: 'The first image is the cover. Use Crop on any image to trim it to a shape or turn it.' })),
         h('div', { class: 'form' },
-          field('Title', title), field('Your role on it', role), field('Categories (select all that apply)', category), field('Description', desc),
+          field('Title', title), field('Your role on it', role), field('Location (one section)', location), field('Categories (select all that apply)', category), field('Description', desc),
           h('div', { class: 'field' }, colorLabel, h('div', { class: 'color-row' }, color, h('label', { class: 'check' }, custom, colorHint))),
           h('label', { class: 'field' }, linkLabel, link),
           h('label', { class: 'check' }, published, 'Published (visible on the site)'),
