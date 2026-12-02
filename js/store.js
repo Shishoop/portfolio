@@ -3,7 +3,7 @@
 (function () {
   var DB_NAME = 'portfolio-db';
   var SHADES = ['#000000', '#474747', '#8a8a8a', '#b0b0b0'];
-  var CATEGORIES = ['graphic', 'video', 'uiux', 'developer'];
+  var CATEGORIES = ['graphic', 'video', 'uiux', 'developer', 'custom'];
   var LOREM = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.';
 
   function defaults() {
@@ -18,7 +18,7 @@
     return {
       site: {
         introWord: 'Ciao',
-        roles: ['Graphic Designer', 'Video Editor', 'UI & UX Designer', 'Developer'],
+        roles: ['Graphic Designer', 'Video Editor', 'UI & UX Designer', 'Developer', 'Custom'],
         marquee: 'ABOUT ME',
         greeting: 'Hi, my name is Shiso',
         name: 'Shiso',
@@ -167,13 +167,15 @@
     CATEGORIES: CATEGORIES,
     uid: uid,
     url: url,
-    shade: function (category) { return SHADES[Math.max(0, CATEGORIES.indexOf(category))]; },
+    shade: function (category) { var i = CATEGORIES.indexOf(category); return SHADES[i < 0 ? 0 : i % SHADES.length]; },
 
     load: function () {
       return kvGet('content').then(function (c) {
         var d = defaults();
         if (!c) return d;
         for (var k in d.site) if (c.site[k] === undefined) c.site[k] = d.site[k];
+        if (!Array.isArray(c.site.roles)) c.site.roles = d.site.roles.slice();
+        while (c.site.roles.length < CATEGORIES.length) c.site.roles.push(d.site.roles[c.site.roles.length] || 'Custom');
         return c;
       });
     },
@@ -286,6 +288,8 @@
     var d = defaults();
     if (!c) return d;
     for (var k in d.site) if (c.site[k] === undefined) c.site[k] = d.site[k];
+    if (!Array.isArray(c.site.roles)) c.site.roles = d.site.roles.slice();
+    while (c.site.roles.length < CATEGORIES.length) c.site.roles.push(d.site.roles[c.site.roles.length] || 'Custom');
     return c;
   }
   function toJpeg(blob) {
