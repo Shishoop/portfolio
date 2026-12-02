@@ -2,6 +2,7 @@
   var h = UI.h, img = UI.img, folder = UI.folder;
   var TOOLS = ['photoshop', 'canva', 'figma', 'excel', 'word', 'powerpoint', 'vscode', 'capcut', 'claude', 'gemini', 'jira', 'chatgpt', 'lightroom'];
   var CATS = Store.CATEGORIES, SHADES = Store.SHADES;
+  function categoriesOf(p) { return Array.isArray(p.categories) ? p.categories : (p.category ? [p.category] : []); }
   var app = document.getElementById('app');
   var page = document.body.getAttribute('data-page');
   var C;
@@ -1455,7 +1456,7 @@
 
   /* ---------- projects ---------- */
   function byCat(cat) {
-    return C.projects.filter(function (p) { return p.category === cat && p.published; });
+    return C.projects.filter(function (p) { return categoriesOf(p).indexOf(cat) >= 0 && p.published; });
   }
 
   // a close cross in the same squares as the arrows
@@ -2230,7 +2231,7 @@
 
   function projectsParts() {
     var s = C.site, parts = [];
-    var render = { graphic: graphic, video: video, uiux: uiux, developer: developer };
+    var render = { graphic: graphic, video: video, uiux: uiux, developer: developer, custom: developer };
     var flow = heroIcons(); // the tool icons drift across behind the title
     parts.push(h('header', { class: 'phero', id: 'projects' }, flow.back, h('div', { class: 'pmid' }, h('h2', { class: 'ptitle', text: s.projectsTitle })),
       h('nav', { class: 'catnav', 'aria-label': 'Project categories' }, CATS.map(function (c, i) {
@@ -2244,7 +2245,7 @@
       else if (c === 'video') body = video(list); // always shows its five cases, filled or not
       else if (!list.length && c !== 'developer') body = h('p', { class: 'empty', text: T('emptySection') });
       else body = render[c](list);
-      parts.push(h('section', { class: 'section' + (c === 'developer' ? ' dev' : ''), id: c },
+      parts.push(h('section', { class: 'section' + (c === 'developer' || c === 'custom' ? ' dev' : ''), id: c },
         h('h2', { text: s.roles[i] }), body));
     });
     return parts;
@@ -2360,7 +2361,7 @@
     var SHOWN = {};
     SHOWN[MAIN[0]] = T('chatChip1'); SHOWN[MAIN[1]] = T('chatChip2'); SHOWN[MAIN[2]] = T('chatChip3'); SHOWN[MAIN[3]] = T('chatChip4');
     SHOWN[MAIN[4]] = T('chatTalk', owner); SHOWN['End chat'] = T('chatEnd'); SHOWN['Never mind'] = T('chatNever');
-    function count(cat) { return C.projects.filter(function (p) { return p.category === cat && p.published !== false; }).length; }
+    function count(cat) { return C.projects.filter(function (p) { return categoriesOf(p).indexOf(cat) >= 0 && p.published !== false; }).length; }
     function reach() {
       var out = [{ label: 'Email', href: 'mailto:' + s.email }];
       [['Instagram', s.instagram], ['Facebook', s.facebook], ['Linkedin', s.linkedin]].forEach(function (l) { if (l[1]) out.push({ label: l[0], href: l[1] }); });
