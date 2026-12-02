@@ -3,6 +3,7 @@
   var CATS = Store.CATEGORIES, SHADES = Store.SHADES;
   var app = document.getElementById('app');
   var C, view = 'projects', cat = 'graphic';
+  function categoriesOf(p) { return Array.isArray(p.categories) ? p.categories : (p.category ? [p.category] : []); }
   var status = h('p', { class: 'toast', role: 'status' });
 
   function say(text, bad) {
@@ -78,7 +79,7 @@
   }
 
   /* ---------- projects ---------- */
-  function inCat() { return C.projects.filter(function (p) { return p.category === cat; }); }
+  function inCat() { return C.projects.filter(function (p) { return categoriesOf(p).indexOf(cat) >= 0; }); }
   function move(p, dir) {
     var list = inCat(), i = list.indexOf(p), other = list[i + dir];
     if (!other) return;
@@ -101,7 +102,7 @@
     var list = inCat(), dragged = null;
     var tabs = h('div', { class: 'tabs', role: 'tablist' }, CATS.map(function (c, i) {
       return h('button', { type: 'button', role: 'tab', 'aria-selected': String(c === cat), onclick: function () { cat = c; render(); } },
-        C.site.roles[i], h('span', { class: 'bar', style: 'background:' + SHADES[i] }));
+        C.site.roles[i], h('span', { class: 'bar', style: 'background:' + SHADES[i % SHADES.length] }));
     }));
     var grid = h('div', { class: 'grid' });
     list.forEach(function (p, i) {
@@ -133,7 +134,7 @@
 
   function editor(original) {
     var isNew = !original;
-    var p = original ? JSON.parse(JSON.stringify(original)) : { id: Store.uid(), category: cat, title: '', description: '', images: [], link: '', published: true };
+    var p = original ? JSON.parse(JSON.stringify(original)) : { id: Store.uid(), category: cat, categories: [cat], title: '', description: '', images: [], link: '', published: true };
     var added = [], opener = document.activeElement;
     var note = h('p', { class: 'note err', role: 'alert' });
     var thumbs = h('div', { class: 'thumbs' });
@@ -143,7 +144,7 @@
     var custom = h('input', { type: 'checkbox' });
     custom.checked = !!p.color;
     color.addEventListener('input', function () { custom.checked = true; });
-    var category = h('select', null, CATS.map(function (c, i) { return h('option', { value: c, selected: c === p.category, text: C.site.roles[i] }); }));
+    var category = h('select', { multiple: true, size: CATS.length }, CATS.map(function (c, i) { return h('option', { value: c, selected: categoriesOf(p).indexOf(c) >= 0, text: C.site.roles[i] }); }));
     var desc = h('textarea', { placeholder: 'What the project was and what you did' });
     desc.value = p.description;
     var linkLabel = h('span');
@@ -211,7 +212,9 @@
       e.preventDefault();
       if (!title.value.trim()) { note.textContent = 'Give the project a title.'; title.focus(); return; }
       if (link.value.trim() && !/^(https?:\/\/|assets\/)/i.test(link.value.trim())) { note.textContent = 'Links need to start with https://'; link.focus(); return; } // (a file that ships with the site, under assets/, is fine too)
-      p.title = title.value.trim(); p.role = role.value.trim(); p.color = custom.checked ? color.value : ''; p.category = category.value; p.description = desc.value.trim();
+      var selectedCategories = Array.prototype.map.call(category.selectedOptions, function (o) { return o.value; });
+      if (!selectedCategories.length) { note.textContent = 'Choose at least one category.'; category.focus(); return; }
+      p.title = title.value.trim(); p.role = role.value.trim(); p.color = custom.checked ? color.value : ''; p.categories = selectedCategories; p.category = selectedCategories.indexOf(p.category) >= 0 ? p.category : selectedCategories[0]; p.description = desc.value.trim();
       p.link = link.value.trim(); p.published = published.checked;
       if (isNew) C.projects.push(p);
       else {
@@ -226,7 +229,7 @@
       h('div', { class: 'cols' },
         h('div', null, drop, thumbs, h('p', { class: 'note', text: 'The first image is the cover. Use Crop on any image to trim it to a shape or turn it.' })),
         h('div', { class: 'form' },
-          field('Title', title), field('Your role on it', role), field('Category', category), field('Description', desc),
+          field('Title', title), field('Your role on it', role), field('Categories (select all that apply)', category), field('Description', desc),
           h('div', { class: 'field' }, colorLabel, h('div', { class: 'color-row' }, color, h('label', { class: 'check' }, custom, colorHint))),
           h('label', { class: 'field' }, linkLabel, link),
           h('label', { class: 'check' }, published, 'Published (visible on the site)'),
@@ -459,7 +462,7 @@
       ['#', 'Cover and menu'],
       ['navAbout', 'Menu: About'], ['navProjects', 'Menu: Projects'], ['navContact', 'Menu: Contact'],
       ['clockLabel', 'Words before the clock'],
-      ['role0', 'Role 1 (black)'], ['role1', 'Role 2 (dark gray)'], ['role2', 'Role 3 (mid gray)'], ['role3', 'Role 4 (light gray)'],
+      ['role0', 'Role 1 (black)'], ['role1', 'Role 2 (dark gray)'], ['role2', 'Role 3 (mid gray)'], ['role3', 'Role 4 (light gray)'], ['role4', 'Custom category'],
       ['introWord', 'Intro word (the older intro)'], ['introHellos', 'Its greetings, separated by commas', 'long'],
       ['#', 'About'],
       ['marquee', 'Marquee text'],
@@ -761,7 +764,7 @@
   function seed() {
     if (C.site.seeded) return false;
     var LOREM = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.';
-    function of(cat) { return C.projects.filter(function (p) { return p.category === cat; }); }
+    function of(cat) { return C.projects.filter(function (p) { return categoriesOf(p).indexOf(cat) >= 0; }); }
     function shots(a, b) { var out = []; for (var n = a; n <= b; n++) out.push('assets/test/screen-' + ('0' + n).slice(-2) + '.png'); return out; }
     function make(cat, title, extra) {
       var p = { id: Store.uid(), category: cat, title: title, description: '', images: [], link: '', published: true };
@@ -776,7 +779,7 @@
       if (of(t[0]).some(function (p) { return (p.title || '').toLowerCase() === 'test'; })) return;
       t[1].description = 'A test piece, here to try this section out. Edit it or delete it.';
       var piece = make(t[0], 'test', t[1]), at = -1;
-      C.projects.forEach(function (p, i) { if (at < 0 && p.category === t[0]) at = i; });
+      C.projects.forEach(function (p, i) { if (at < 0 && categoriesOf(p).indexOf(t[0]) >= 0) at = i; });
       if (at < 0) C.projects.push(piece); else C.projects.splice(at, 0, piece);
     });
     C.site.seeded = true;
