@@ -468,7 +468,7 @@
       ['marquee', 'Marquee text'],
       ['greeting', 'Greeting, line 1'], ['name', 'Your name inside that line (clicking it opens the admin; the chat also uses it)'], ['greetingLead', 'Greeting, line 2'], ['greetingRole', 'Greeting, bold role'],
       ['bio', 'Bio', 'long'], ['whatElse', '"What else" link'],
-      ['#', 'Projects', 'The section headings are the four roles above.'],
+      ['#', 'Projects', 'The section headings are the roles above.'],
       ['projectsTitle', 'Projects cover title'], ['emptySection', 'Shown in a section with no work yet'],
       ['sdCardLabel', 'Graphic: words on each SD card'], ['sdCaseLabel', 'Graphic: label on the card case'],
       ['reelLabel', 'Video: shown while a disc has no picture'], ['cdEmpty', 'Video: a disc with no video'], ['cdIdle', 'Video: nothing in the player'],
