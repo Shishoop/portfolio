@@ -3,6 +3,7 @@
   var TOOLS = ['photoshop', 'canva', 'figma', 'excel', 'word', 'powerpoint', 'vscode', 'capcut', 'claude', 'gemini', 'jira', 'chatgpt', 'lightroom'];
   var CATS = Store.CATEGORIES, SHADES = Store.SHADES;
   function categoriesOf(p) { return Array.isArray(p.categories) ? p.categories : (p.category ? [p.category] : []); }
+  function locationOf(p) { return p.location || p.category || CATS[0]; }
   var app = document.getElementById('app');
   var page = document.body.getAttribute('data-page');
   var C;
@@ -1456,7 +1457,7 @@
 
   /* ---------- projects ---------- */
   function byCat(cat) {
-    return C.projects.filter(function (p) { return categoriesOf(p).indexOf(cat) >= 0 && p.published; });
+    return C.projects.filter(function (p) { return locationOf(p) === cat && p.published; });
   }
 
   // a close cross in the same squares as the arrows
@@ -2361,7 +2362,7 @@
     var SHOWN = {};
     SHOWN[MAIN[0]] = T('chatChip1'); SHOWN[MAIN[1]] = T('chatChip2'); SHOWN[MAIN[2]] = T('chatChip3'); SHOWN[MAIN[3]] = T('chatChip4');
     SHOWN[MAIN[4]] = T('chatTalk', owner); SHOWN['End chat'] = T('chatEnd'); SHOWN['Never mind'] = T('chatNever');
-    function count(cat) { return C.projects.filter(function (p) { return categoriesOf(p).indexOf(cat) >= 0 && p.published !== false; }).length; }
+    function count(cat) { return C.projects.filter(function (p) { return locationOf(p) === cat && p.published !== false; }).length; }
     function reach() {
       var out = [{ label: 'Email', href: 'mailto:' + s.email }];
       [['Instagram', s.instagram], ['Facebook', s.facebook], ['Linkedin', s.linkedin]].forEach(function (l) { if (l[1]) out.push({ label: l[0], href: l[1] }); });
