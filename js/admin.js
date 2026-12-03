@@ -150,7 +150,7 @@
     var custom = h('input', { type: 'checkbox' });
     custom.checked = !!p.color;
     var gradientControls = h('div', { class: 'color-row project-gradient' }, h('label', { class: 'field' }, 'Second color', colorEnd));
-    function syncColorKind() { color.hidden = colorKind.value === 'gradient'; gradientControls.hidden = colorKind.value !== 'gradient'; }
+    function syncColorKind() { color.hidden = false; gradientControls.hidden = colorKind.value !== 'gradient'; }
     colorKind.addEventListener('change', function () { custom.checked = true; syncColorKind(); });
     [color, colorEnd].forEach(function (input) { input.addEventListener('input', function () { custom.checked = true; }); });
     syncColorKind();
