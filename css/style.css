@@ -558,7 +558,7 @@ html.locked, html.locked body { overflow: hidden; }
 .folders button:hover .fpaper, .folders button:focus-visible .fpaper { transform: translateY(-7%); }
 .folders button:hover .fopen .folder-svg, .folders button:focus-visible .fopen .folder-svg { filter: brightness(.74); }
 /* the open folder: creases down the fold, like a card file folder laid flat */
-.dossier::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 16px; transform: translateX(-50%); color: var(--fct, #fff); background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 5px); opacity: .3; pointer-events: none; }
+.dossier::before { display: none; }
 .lid { position: absolute; inset: 0; z-index: 6; background: var(--fc, var(--line)); color: var(--fct, #fff); transform-origin: 50% 100%; pointer-events: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3); padding: 9% 6%; font-size: clamp(20px, 2.6vw, 44px); line-height: 1.15; animation: lid-open .75s .42s cubic-bezier(.5, 0, .3, 1) both; }
 .lid i { position: absolute; right: 4%; top: 6%; width: 42%; height: 5%; background: #fff; }
 @keyframes lid-open { from { transform: perspective(1800px) rotateX(0deg); opacity: 1; } 80% { opacity: 1; } to { transform: perspective(1800px) rotateX(-90deg); opacity: 0; } }

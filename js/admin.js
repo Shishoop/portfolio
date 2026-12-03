@@ -145,15 +145,14 @@
     var oldGradient = /^linear-gradient\(\s*(-?[0-9.]+)deg\s*,\s*(#[0-9a-f]{6})\s*,\s*(#[0-9a-f]{6})\s*\)$/i.exec(p.color || '');
     var color = h('input', { type: 'color', value: oldGradient ? oldGradient[2] : (p.color && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : Store.shade(p.category)), 'aria-label': 'Project colour' });
     var colorEnd = h('input', { type: 'color', value: oldGradient ? oldGradient[3] : '#8a8a8a', 'aria-label': 'Gradient end colour' });
-    var colorAngle = h('input', { type: 'number', min: '0', max: '360', step: '1', value: oldGradient ? oldGradient[1] : '135', 'aria-label': 'Gradient angle in degrees' });
     var colorKind = h('select', null, h('option', { value: 'solid', text: 'Solid colour' }), h('option', { value: 'gradient', text: 'Gradient' }));
     colorKind.value = oldGradient ? 'gradient' : 'solid';
     var custom = h('input', { type: 'checkbox' });
     custom.checked = !!p.color;
-    var gradientControls = h('div', { class: 'color-row project-gradient' }, colorEnd, h('label', { class: 'field' }, 'Angle', colorAngle));
+    var gradientControls = h('div', { class: 'color-row project-gradient' }, h('label', { class: 'field' }, 'Second color', colorEnd));
     function syncColorKind() { color.hidden = colorKind.value === 'gradient'; gradientControls.hidden = colorKind.value !== 'gradient'; }
     colorKind.addEventListener('change', function () { custom.checked = true; syncColorKind(); });
-    [color, colorEnd, colorAngle].forEach(function (input) { input.addEventListener('input', function () { custom.checked = true; }); });
+    [color, colorEnd].forEach(function (input) { input.addEventListener('input', function () { custom.checked = true; }); });
     syncColorKind();
     var location = h('select', null, CATS.map(function (c, i) { return h('option', { value: c, selected: c === locationOf(p), text: C.site.roles[i] }); }));
     var category = h('select', { multiple: true, size: CATS.length }, CATS.map(function (c, i) { return h('option', { value: c, selected: categoriesOf(p).indexOf(c) >= 0, text: C.site.roles[i] }); }));
@@ -227,8 +226,7 @@
       var selectedCategories = Array.prototype.map.call(category.selectedOptions, function (o) { return o.value; });
       if (!selectedCategories.length) { note.textContent = 'Choose at least one category.'; category.focus(); return; }
       p.title = title.value.trim(); p.role = role.value.trim();
-      var angle = Math.max(0, Math.min(360, parseInt(colorAngle.value, 10) || 0));
-      p.color = custom.checked ? (colorKind.value === 'gradient' ? 'linear-gradient(' + angle + 'deg, ' + color.value + ', ' + colorEnd.value + ')' : color.value) : '';
+      p.color = custom.checked ? (colorKind.value === 'gradient' ? 'linear-gradient(135deg, ' + color.value + ', ' + colorEnd.value + ')' : color.value) : '';
       p.location = location.value; p.categories = selectedCategories; p.category = selectedCategories.indexOf(p.category) >= 0 ? p.category : selectedCategories[0]; p.description = desc.value.trim();
       p.link = link.value.trim(); p.published = published.checked;
       if (isNew) C.projects.push(p);
