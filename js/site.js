@@ -1,7 +1,7 @@
 (function () {
   var h = UI.h, img = UI.img, folder = UI.folder;
   var TOOLS = ['photoshop', 'canva', 'figma', 'excel', 'word', 'powerpoint', 'vscode', 'capcut', 'claude', 'gemini', 'jira', 'chatgpt', 'lightroom'];
-  var CATS = Store.CATEGORIES, SHADES = Store.SHADES;
+  var CATS = Store.CATEGORIES.filter(function (c) { return c !== 'custom'; }), SHADES = Store.SHADES;
   function categoriesOf(p) { return Array.isArray(p.categories) ? p.categories : (p.category ? [p.category] : []); }
   function locationOf(p) { return p.location || p.category || CATS[0]; }
   var app = document.getElementById('app');
@@ -1477,8 +1477,12 @@
     return svg;
   }
   // black or white, whichever reads better on a colour
+  function firstTone(value) {
+    var m = /^linear-gradient\(\s*-?[0-9.]+deg\s*,\s*(#[0-9a-f]{6})\s*,\s*#[0-9a-f]{6}\s*\)$/i.exec(value || '');
+    return m ? m[1] : value;
+  }
   function inkOn(hex) {
-    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(firstTone(hex) || '');
     if (!m) return '#000';
     return (parseInt(m[1], 16) * 299 + parseInt(m[2], 16) * 587 + parseInt(m[3], 16) * 114) / 1000 > 140 ? '#000' : '#fff';
   }
@@ -1939,7 +1943,7 @@
     list.forEach(function (p, n) {
       var col = p.color || SHADES[n % 4], pc = h('span', { class: 'fpages' });
       grid.append(h('button', { onclick: function (e) { popup(p, e.currentTarget, col); } },
-        h('span', { class: 'fwrap fopen' + (tint(col).indexOf('#fff') > 0 ? ' dark' : ''), style: 'display:block;' + tint(col) }, folder(col),
+        h('span', { class: 'fwrap fopen' + (tint(col).indexOf('#fff') > 0 ? ' dark' : ''), style: 'display:block;' + tint(col) }, folder(firstTone(col)),
           h('span', { class: 'fpaper' }, pc), h('span', { class: 'ffront' }, h('i'))),
         h('span', { class: 'name', text: p.title })));
       counters.push(function () {
@@ -1963,10 +1967,13 @@
 
   // Picks black or white lettering so it stays readable on whatever folder colour was chosen.
   function tint(color) {
-    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color || '');
+    var paint = color || '';
+    var base = firstTone(paint);
+    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(base || '');
     if (!m) return '';
+    var background = /^linear-gradient\(\s*-?[0-9.]+deg\s*,\s*#[0-9a-f]{6}\s*,\s*#[0-9a-f]{6}\s*\)$/i.test(paint) ? paint : base;
     var lum = (parseInt(m[1], 16) * 299 + parseInt(m[2], 16) * 587 + parseInt(m[3], 16) * 114) / 1000;
-    return '--fc:' + color + ';--fct:' + (lum > 150 ? '#000' : '#fff');
+    return '--fc:' + background + ';--fct:' + (lum > 150 ? '#000' : '#fff');
   }
   // One project opens as a folder lying flat with a sheet on each side, like an open book. Turning the
   // page curls the right-hand sheet over by its bottom corner and lays it down on the left. Nothing

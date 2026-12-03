@@ -80,7 +80,7 @@
   }
 
   /* ---------- projects ---------- */
-  function inCat() { return C.projects.filter(function (p) { return categoriesOf(p).indexOf(cat) >= 0; }); }
+  function inCat() { return C.projects.filter(function (p) { return locationOf(p) === cat; }); }
   function move(p, dir) {
     var list = inCat(), i = list.indexOf(p), other = list[i + dir];
     if (!other) return;
@@ -92,12 +92,13 @@
   // work, a disc in its case for video, a record in its sleeve for UI & UX, a folder for developer work.
   var SD_GREYS = ['#1c1c1c', '#474747', '#6f6f6f', '#8a8a8a', '#b0b0b0', '#d4d4d4'];
   function tintOf(p, i) { return p.color || (p.category === 'graphic' ? SD_GREYS[i % SD_GREYS.length] : SHADES[i % SHADES.length]); }
+  function solidTint(col) { var m = /^linear-gradient\(\s*-?[0-9.]+deg\s*,\s*(#[0-9a-f]{6})\s*,\s*#[0-9a-f]{6}\s*\)$/i.exec(col || ''); return m ? m[1] : col; }
   function icon(p, i) {
     var col = tintOf(p, i), cover = p.images[0] ? img(p.images[0], '', '') : null, draft = p.published ? '' : ' draft';
     if (p.category === 'graphic') return h('span', { class: 'fwrap ic ic-sd' + draft }, h('span', { class: 'sdc', style: 'background:' + col }, h('i', { class: 'lab' }, cover)));
     if (p.category === 'video') return h('span', { class: 'fwrap ic ic-cd' + draft }, h('span', { class: 'case' }, h('i', { class: 'disc', style: 'background:' + col }, h('b'))));
     if (p.category === 'uiux') return h('span', { class: 'fwrap ic ic-rec' + draft }, h('i', { class: 'plate' }), h('span', { class: 'sleeve', style: 'background:' + col }, cover));
-    return h('span', { class: 'fwrap' }, folder(col, p.published ? {} : { dashed: true }), cover ? img(p.images[0], 'cover', '') : null);
+    return h('span', { class: 'fwrap' }, folder(solidTint(col), p.published ? {} : { dashed: true }), cover ? img(p.images[0], 'cover', '') : null);
   }
   function projectsView() {
     var list = inCat(), dragged = null;
@@ -141,10 +142,19 @@
     var thumbs = h('div', { class: 'thumbs' });
     var title = h('input', { type: 'text', value: p.title, placeholder: 'Brand identity for a local cafe' });
     var role = h('input', { type: 'text', value: p.role || '', placeholder: 'Front-end developer' });
-    var color = h('input', { type: 'color', value: p.color || Store.shade(p.category), 'aria-label': 'Folder colour' });
+    var oldGradient = /^linear-gradient\(\s*(-?[0-9.]+)deg\s*,\s*(#[0-9a-f]{6})\s*,\s*(#[0-9a-f]{6})\s*\)$/i.exec(p.color || '');
+    var color = h('input', { type: 'color', value: oldGradient ? oldGradient[2] : (p.color && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : Store.shade(p.category)), 'aria-label': 'Project colour' });
+    var colorEnd = h('input', { type: 'color', value: oldGradient ? oldGradient[3] : '#8a8a8a', 'aria-label': 'Gradient end colour' });
+    var colorAngle = h('input', { type: 'number', min: '0', max: '360', step: '1', value: oldGradient ? oldGradient[1] : '135', 'aria-label': 'Gradient angle in degrees' });
+    var colorKind = h('select', null, h('option', { value: 'solid', text: 'Solid colour' }), h('option', { value: 'gradient', text: 'Gradient' }));
+    colorKind.value = oldGradient ? 'gradient' : 'solid';
     var custom = h('input', { type: 'checkbox' });
     custom.checked = !!p.color;
-    color.addEventListener('input', function () { custom.checked = true; });
+    var gradientControls = h('div', { class: 'color-row project-gradient' }, colorEnd, h('label', { class: 'field' }, 'Angle', colorAngle));
+    function syncColorKind() { color.hidden = colorKind.value === 'gradient'; gradientControls.hidden = colorKind.value !== 'gradient'; }
+    colorKind.addEventListener('change', function () { custom.checked = true; syncColorKind(); });
+    [color, colorEnd, colorAngle].forEach(function (input) { input.addEventListener('input', function () { custom.checked = true; }); });
+    syncColorKind();
     var location = h('select', null, CATS.map(function (c, i) { return h('option', { value: c, selected: c === locationOf(p), text: C.site.roles[i] }); }));
     var category = h('select', { multiple: true, size: CATS.length }, CATS.map(function (c, i) { return h('option', { value: c, selected: categoriesOf(p).indexOf(c) >= 0, text: C.site.roles[i] }); }));
     var desc = h('textarea', { placeholder: 'What the project was and what you did' });
@@ -216,7 +226,10 @@
       if (link.value.trim() && !/^(https?:\/\/|assets\/)/i.test(link.value.trim())) { note.textContent = 'Links need to start with https://'; link.focus(); return; } // (a file that ships with the site, under assets/, is fine too)
       var selectedCategories = Array.prototype.map.call(category.selectedOptions, function (o) { return o.value; });
       if (!selectedCategories.length) { note.textContent = 'Choose at least one category.'; category.focus(); return; }
-      p.title = title.value.trim(); p.role = role.value.trim(); p.color = custom.checked ? color.value : ''; p.location = location.value; p.categories = selectedCategories; p.category = selectedCategories.indexOf(p.category) >= 0 ? p.category : selectedCategories[0]; p.description = desc.value.trim();
+      p.title = title.value.trim(); p.role = role.value.trim();
+      var angle = Math.max(0, Math.min(360, parseInt(colorAngle.value, 10) || 0));
+      p.color = custom.checked ? (colorKind.value === 'gradient' ? 'linear-gradient(' + angle + 'deg, ' + color.value + ', ' + colorEnd.value + ')' : color.value) : '';
+      p.location = location.value; p.categories = selectedCategories; p.category = selectedCategories.indexOf(p.category) >= 0 ? p.category : selectedCategories[0]; p.description = desc.value.trim();
       p.link = link.value.trim(); p.published = published.checked;
       if (isNew) C.projects.push(p);
       else {
@@ -232,7 +245,7 @@
         h('div', null, drop, thumbs, h('p', { class: 'note', text: 'The first image is the cover. Use Crop on any image to trim it to a shape or turn it.' })),
         h('div', { class: 'form' },
           field('Title', title), field('Your role on it', role), field('Location (one section)', location), field('Categories (select all that apply)', category), field('Description', desc),
-          h('div', { class: 'field' }, colorLabel, h('div', { class: 'color-row' }, color, h('label', { class: 'check' }, custom, colorHint))),
+          h('div', { class: 'field' }, colorLabel, h('div', { class: 'color-row' }, color, colorKind, h('label', { class: 'check' }, custom, colorHint)), gradientControls),
           h('label', { class: 'field' }, linkLabel, link),
           h('label', { class: 'check' }, published, 'Published (visible on the site)'),
           note,
