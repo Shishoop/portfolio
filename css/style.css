@@ -1203,3 +1203,56 @@ html.locked .nav, html.locked .nametube, html.locked .inkpour, html.locked .soun
   .vslide.next, .vnow.tall .vslide.next { right: 8px; }
   .vnow.tall { max-width: calc(76vh * var(--r, .75) / .86); padding-right: calc(76vh * var(--r, .75) * .163); margin: 0 auto; }
 }
+/* version 71: the record wall. The chosen record hangs on the wall with its title beside it, and below it one
+   long shelf floats with every record standing on it spine-out. Pointing at a spine lifts it and shows its name. */
+.vshelf.wall { display: block; max-width: 1320px; margin: 0 auto; }
+.vshelf.wall .vstage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: center; padding: clamp(6px, 1vw, 16px) 0 clamp(18px, 3vw, 40px); }
+.vwall { position: relative; padding: 0 clamp(0px, 3vw, 48px); }
+.vrow { display: flex; align-items: flex-end; justify-content: center; gap: 3px; height: clamp(150px, 15vw, 230px); padding: 46px 14px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.vrow::-webkit-scrollbar { display: none; }
+/* the shelf itself: a white slab with a thin outline, standing a little proud of the wall */
+.vboard { display: block; height: 11px; background: #fff; border: 1.5px solid #000; box-shadow: 0 16px 18px -14px rgba(0, 0, 0, .45), inset 0 -3px 0 rgba(0, 0, 0, .06); }
+.vwall .vrec { position: relative; flex: 0 0 auto; width: calc(clamp(15px, 1.7vw, 26px) * var(--w, 1)); min-width: 0; height: var(--h, 92%); max-height: none; border: 1px solid #000; border-radius: 1px; overflow: visible; display: grid; place-items: center; transform-origin: 50% 100%;
+  transition: transform .34s cubic-bezier(.2, .9, .3, 1.25), opacity .25s ease; }
+.vwall .vrec span { max-height: 92%; overflow: hidden; text-overflow: ellipsis; font-size: clamp(8px, .7vw, 11px); }
+.vwall .vrec:hover, .vwall .vrec:focus-visible { transform: translateY(-20px); outline: none; z-index: 2; }
+.vwall .vrec.out { opacity: 0; pointer-events: none; }
+/* the name that shows above a lifted spine */
+.vtag { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, 4px); margin-bottom: 7px; background: #000; color: #fff; font-style: normal; font-size: 10px; line-height: 1; letter-spacing: .03em; padding: 4px 7px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .2s ease, transform .25s cubic-bezier(.2, .9, .3, 1.2); }
+.vwall .vrec:hover .vtag, .vwall .vrec:focus-visible .vtag { opacity: 1; transform: translate(-50%, 0); }
+.vwall .vrec.plain { cursor: default; background: #fff; border-color: #bdbdbd; width: clamp(6px, .65vw, 10px); height: 88%; }
+.vwall .vrec.plain:nth-of-type(odd) { height: 80%; }
+.vwall .vrec.plain:hover { transform: none; }
+.vwall .vrec.plain.lean, .vwall .vrec.plain.lean:hover { order: 0; transform: rotate(9deg); transform-origin: 0 100%; margin: 0 14px 0 4px; }
+@media (min-width: 761px) {
+  /* title and description on the left, the record on the wall to the right of them */
+  .vshelf.wall .vstage { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(28px, 5vw, 90px); min-height: min(52vh, 480px); }
+  .vshelf.wall .vinfo { order: -1; }
+  .vshelf.wall .vnow { justify-self: center; width: 100%; }
+}
+@media (max-width: 760px) {
+  .vrow { justify-content: flex-start; height: 170px; padding: 44px 10px 0; }
+  .vrow > :first-child { margin-left: auto; } .vrow > :last-child { margin-right: auto; } /* centred when it fits, scrolled when it does not */
+  .vwall { padding: 0; }
+  .vwall .vrec { width: calc(17px * var(--w, 1)); }
+  .vwall .vrec.plain { width: 7px; }
+  .vtag { display: none; } /* there is no pointing on a phone; the name is on the spine */
+}
+@media (prefers-reduced-motion: reduce) { .vwall .vrec, .vtag { transition: none; } }/* the disc slides out a little past the record's own box: leave it room, and never let it widen the page */
+.vshelf.wall { overflow-x: clip; }
+@media (min-width: 761px) { .vshelf.wall .vstage { padding-right: clamp(28px, 4vw, 64px); } }
+/* version 72: the player's arm. It belongs to the disc, so it is the right size whatever shape the sleeve is.
+   It waits lifted off to the side, and once the disc has slid out it swings down onto the grooves; when the
+   record is put away it lifts off first. Drawn plainly: a pivot, a thin arm, a small head. */
+.varm { position: absolute; right: -5%; top: 3%; width: 7%; height: 46%; transform-origin: 50% 7.6%; transform: rotate(-18deg); transition: transform .55s cubic-bezier(.3, .1, .2, 1); pointer-events: none;
+  background: linear-gradient(#000, #000) 50% 60% / 2px 90% no-repeat; }
+.varm::before { content: ''; position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; border-radius: 50%; background: #fff; border: 1.5px solid #000; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4.5px #000; } /* the pivot */
+.varm::after { content: ''; position: absolute; left: 18%; bottom: 0; width: 64%; height: 13%; background: #000; border-radius: 1px; transform: rotate(12deg); transform-origin: 50% 0; } /* the head */
+.vdisc.on .varm { transform: rotate(22deg); transition-delay: .6s; }
+.vstage.idle .varm { visibility: hidden; }
+@media (max-width: 760px) {
+  /* on a phone part of the disc is off the edge of the screen, so the arm stands further in */
+  .varm { right: 16%; top: -2%; height: 38%; width: 6.5%; }
+  .vdisc.on .varm { transform: rotate(10deg); }
+}
+@media (prefers-reduced-motion: reduce) { .varm { transition: none; } }

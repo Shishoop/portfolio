@@ -447,9 +447,51 @@
     if (Array.isArray(c)) { c.forEach(function (x) { append(e, x); }); return; }
     e.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
   }
+  // Pictures. A picture is fetched when it comes within reach of the screen, not before, so a page with many
+  // of them opens quickly. Three things make sure none is ever left blank:
+  //  - one marked `loading = 'eager'` (the picture on show) is fetched at once;
+  //  - a few seconds after the page has loaded, any still not fetched are fetched quietly, a couple at a time,
+  //    so nothing depends on scrolling for it to appear;
+  //  - one that fails (a dropped connection, a slow server) is tried again, three times, a little later each time.
+  var waiting = [], watcher = null, swept = false;
+  function fetchNow(e) { if (e._src && !e._asked) { e._asked = true; e.src = e._src; } }
+  function watch(e) {
+    if (!('IntersectionObserver' in window)) return fetchNow(e);
+    if (!watcher) watcher = new IntersectionObserver(function (seen) {
+      seen.forEach(function (s) { if (s.isIntersecting) { watcher.unobserve(s.target); fetchNow(s.target); } });
+    }, { rootMargin: '1200px 600px' });
+    watcher.observe(e);
+  }
+  function sweep() {
+    swept = true;
+    var todo = waiting.filter(function (e) { return !e._asked && e.isConnected; });
+    waiting = [];
+    (function next() {
+      var pair = todo.splice(0, 2);
+      if (!pair.length) return;
+      pair.forEach(fetchNow);
+      setTimeout(next, 350);
+    })();
+  }
+  if (document.readyState === 'complete') setTimeout(sweep, 3500);
+  else window.addEventListener('load', function () { setTimeout(sweep, 3500); });
   function img(ref, cls, alt) {
-    var e = h('img', { class: cls || '', alt: alt || '', loading: 'lazy' });
-    url(ref).then(function (u) { if (u) e.src = u; });
+    var e = h('img', { class: cls || '', alt: alt || '', decoding: 'async' }), tries = 0;
+    e.addEventListener('error', function () {
+      var u = e._src;
+      if (!u || tries >= 3) return;
+      tries++;
+      setTimeout(function () { // (a fresh address for a web picture, so a failed copy held by the browser is not reused)
+        e.src = /^(https?:|assets\/)/.test(u) ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'again=' + tries : u;
+      }, tries * 1200);
+    });
+    url(ref).then(function (u) {
+      if (!u) return;
+      e._src = u;
+      if (e.loading === 'eager' || swept) return fetchNow(e);
+      waiting.push(e);
+      watch(e);
+    });
     return e;
   }
   var NS = 'http://www.w3.org/2000/svg';

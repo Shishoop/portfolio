@@ -1797,7 +1797,7 @@
         description: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.' });
     }
     var skin = h('i', { class: 'vskin' }), art = h('div', { class: 'vart' });
-    var sleeve = h('div', { class: 'vsleeve' }, art, skin), disc = h('div', { class: 'vdisc', 'aria-hidden': 'true' }, h('i'));
+    var sleeve = h('div', { class: 'vsleeve' }, art, skin), disc = h('div', { class: 'vdisc', 'aria-hidden': 'true' }, h('i'), h('b', { class: 'varm' })); // the disc, its label, and the player's arm that comes down on it
     var info = h('div', { class: 'vinfo', 'aria-live': 'polite' });
     // A record can hold several pictures (the screens of one project). Arrows on the sleeve step through them,
     // and a small counter says which one is showing.
@@ -1824,6 +1824,7 @@
       sleeve.style.aspectRatio = '16 / 9'; now.style.setProperty('--r', '1.778'); now.classList.remove('tall');
       if (!ref) { art.replaceChildren(h('span', { class: 'vblank', style: 'background:' + shade(n), text: p.title || 'Project ' + (n + 1) })); return; }
       var pic = img(ref, '', p.title);
+      pic.loading = 'eager'; // the picture on the stand is fetched at once, wherever the page is scrolled to
       var size = function () { if (!pic.naturalWidth) return; var r = Math.max(0.5, Math.min(2.4, pic.naturalWidth / pic.naturalHeight)); /* down to 1:2, so a 9:16 phone screen shows whole */ sleeve.style.aspectRatio = String(r); now.style.setProperty('--r', r.toFixed(3)); now.classList.toggle('tall', r < 1); /* an upright picture gets a taller stand and a disc sized to its width */ };
       pic.addEventListener('load', size); size();
       art.replaceChildren(pic);
@@ -1909,33 +1910,29 @@
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); putBack(); }
       else if (e.key === 'ArrowRight') slide(si + 1); else if (e.key === 'ArrowLeft') slide(si - 1);
     });
-    // The shelf. Projects are shared out three to a cubby, mixed in with plain white records. Cubbies take
-    // turns stacking from the left and the right, one record in most groups leans, and one cubby stays bare.
-    var per = 3, need = Math.ceil(list.length / per), rowsN = Math.max(2, Math.ceil((need + 1) / cols)), cubs = rowsN * cols;
-    var bare = cubs > need ? cubs - 2 : -1; // the cubby left empty, second to last
-    var unit = h('div', { class: 'vunit', style: '--cubs:' + cols });
+    // The record wall. One long shelf floats on the wall with every record standing on it spine-out, a few
+    // plain white ones and the odd leaning one among them. Pointing at a spine lifts it out of the row and
+    // shows its name; clicking carries it up to the wall above, where it opens into its picture and the disc
+    // slides out beside it.
+    var row = h('div', { class: 'vrow' });
     function plain(lean) { return h('span', { class: 'vrec plain' + (lean ? ' lean' : ''), 'aria-hidden': 'true' }); }
-    var next = 0;
-    for (var c = 0; c < cubs; c++) {
-      var cub = h('div', { class: 'vcub' + (c % 2 ? ' right' : '') + (c >= cubs - cols ? ' floor' : '') });
-      if (c !== bare && next < list.length) {
-        for (var e = 0; e < 1 + c % 3; e++) cub.appendChild(plain());
-        for (var i = 0; i < per && next < list.length; i++, next++) {
-          (function (n, p) {
-            var b = h('button', { class: 'vrec', type: 'button', style: 'background:' + shade(n), 'aria-label': (p.title || 'Project ' + (n + 1)) + ', take it off the shelf',
-              // if another record is out, it is put back in its place first, then this one is taken
-              onclick: function () { if (busy) return; if (cur >= 0 && cur !== n && !still) putBack(function () { show(n, b); }); else show(n, b); } }, h('span', { style: 'color:' + inkOn(shade(n)), text: p.title || 'Project ' + (n + 1) }));
-            recs[n] = b; cub.appendChild(b);
-          })(next, list[next]);
-          if (i === 0 && c % 2 === 0) cub.appendChild(plain());
-        }
-        cub.appendChild(plain(true));
-      } else if (c !== bare) { for (var q = 0; q < 4; q++) cub.appendChild(plain(q === 3)); }
-      unit.appendChild(cub);
-    }
-    for (var k = 0; k <= cols; k++) unit.appendChild(h('i', { class: 'vpost', style: 'left:' + (k / cols * 100) + '%', 'aria-hidden': 'true' })); // the uprights
+    row.appendChild(plain()); row.appendChild(plain());
+    list.forEach(function (p, n) {
+      var name = p.title || 'Project ' + (n + 1);
+      // spines are not all alike: each is a little taller or shorter, thicker or thinner, by its place
+      var b = h('button', { class: 'vrec', type: 'button', style: 'background:' + shade(n) + ';--h:' + (84 + (n * 37) % 16) + '%;--w:' + (0.82 + ((n * 53) % 45) / 100).toFixed(2),
+        'aria-label': name + ', take it off the shelf',
+        // if another record is out, it is put back in its place first, then this one is taken
+        onclick: function () { if (busy) return; if (cur >= 0 && cur !== n && !still) putBack(function () { show(n, b); }); else show(n, b); } },
+        h('span', { style: 'color:' + inkOn(shade(n)), text: name }), h('i', { class: 'vtag', 'aria-hidden': 'true', text: name }));
+      recs[n] = b; row.appendChild(b);
+      if (n % 3 === 1) row.appendChild(plain());
+      if (n % 5 === 3) row.appendChild(plain(true));
+    });
+    row.appendChild(plain()); row.appendChild(plain(true));
+    var unit = h('div', { class: 'vwall' }, row, h('i', { class: 'vboard', 'aria-hidden': 'true' }));
     show(0);
-    return h('div', { class: 'vshelf' }, stage, unit);
+    return h('div', { class: 'vshelf wall' }, stage, unit);
   }  function developer(list) {
     var grid = h('div', { class: 'folders' });
     // Each folder is a back, a few sheets and a front flap. Hovering tips the flap forward so the sheets
