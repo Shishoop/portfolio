@@ -1188,3 +1188,18 @@ html.locked .nav, html.locked .nametube, html.locked .inkpour, html.locked .soun
   .overlay .chev { min-width: 44px; min-height: 64px; display: grid; place-items: center; } /* a bigger place to press */
   .overlay .x { min-width: 40px; min-height: 40px; }
 }
+/* version 69: upright pictures on the record stand. A tall picture (9:16 and the like) is given nearly the whole
+   screen height so it does not shrink when the record turns from a wide picture to a tall one. The gap kept
+   for the disc is worked out from the stand's own size (a plain percentage is taken from the whole column,
+   which left the sleeve too narrow), the disc is sized from the sleeve's width, and the slide arrows ride on
+   the sleeve itself. */
+.vnow.tall .vdisc { top: 50%; bottom: auto; width: 74%; height: auto; transform: translateY(-50%); }
+.vnow.tall .vdisc.on { transform: translate(46%, -50%); }
+.vslide.next { right: 8px; }
+@media (min-width: 761px) {
+  .vnow.tall { max-width: calc(min(86vh, 900px) * var(--r, .75) / .83); padding-right: calc(min(86vh, 900px) * var(--r, .75) * .205); }
+}
+@media (max-width: 760px) {
+  .vslide.next, .vnow.tall .vslide.next { right: 8px; }
+  .vnow.tall { max-width: calc(76vh * var(--r, .75) / .86); padding-right: calc(76vh * var(--r, .75) * .163); margin: 0 auto; }
+}

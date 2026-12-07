@@ -1805,7 +1805,8 @@
     function hush(e) { e.stopPropagation(); } // these sit on the sleeve, whose own click puts the record away
     var prevB = h('button', { class: 'vslide prev', type: 'button', 'aria-label': 'Previous picture', onclick: function (e) { hush(e); slide(si - 1); }, onkeydown: hush }, UI.arrow('left'));
     var nextB = h('button', { class: 'vslide next', type: 'button', 'aria-label': 'Next picture', onclick: function (e) { hush(e); slide(si + 1); }, onkeydown: hush }, UI.arrow('right'));
-    var now = h('div', { class: 'vnow' }, disc, sleeve, prevB, nextB, counter);
+    sleeve.append(prevB, nextB, counter); // on the sleeve itself, so they sit on the picture whatever its shape
+    var now = h('div', { class: 'vnow' }, disc, sleeve);
     var stage = h('div', { class: 'vstage' }, now, info);
     var recs = [], timer = 0, cur = -1, busy = false;
     function slide(k) {
@@ -1820,10 +1821,10 @@
     function shade(n) { var p = list[n]; return (p && p.color) || SHADES[n % SHADES.length]; } // the project's own colour if it has one
     // Puts a picture on the sleeve and lets the sleeve take that picture's shape. With no picture it is 16:9.
     function put(p, n, ref) {
-      sleeve.style.aspectRatio = '16 / 9'; now.style.setProperty('--r', '1.778');
+      sleeve.style.aspectRatio = '16 / 9'; now.style.setProperty('--r', '1.778'); now.classList.remove('tall');
       if (!ref) { art.replaceChildren(h('span', { class: 'vblank', style: 'background:' + shade(n), text: p.title || 'Project ' + (n + 1) })); return; }
       var pic = img(ref, '', p.title);
-      var size = function () { if (!pic.naturalWidth) return; var r = Math.max(0.62, Math.min(2.4, pic.naturalWidth / pic.naturalHeight)); sleeve.style.aspectRatio = String(r); now.style.setProperty('--r', r.toFixed(3)); };
+      var size = function () { if (!pic.naturalWidth) return; var r = Math.max(0.5, Math.min(2.4, pic.naturalWidth / pic.naturalHeight)); /* down to 1:2, so a 9:16 phone screen shows whole */ sleeve.style.aspectRatio = String(r); now.style.setProperty('--r', r.toFixed(3)); now.classList.toggle('tall', r < 1); /* an upright picture gets a taller stand and a disc sized to its width */ };
       pic.addEventListener('load', size); size();
       art.replaceChildren(pic);
     }
