@@ -1256,3 +1256,74 @@ html.locked .nav, html.locked .nametube, html.locked .inkpour, html.locked .soun
   .vdisc.on .varm { transform: rotate(10deg); }
 }
 @media (prefers-reduced-motion: reduce) { .varm { transition: none; } }
+/* version 73: Skills, under About. A black card in the middle, notes that spread out from it to either side,
+   and a string from the card to each note. */
+.skills-sec { padding: clamp(34px, 5vw, 80px) var(--pad) clamp(44px, 6vw, 100px); }
+.skills { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: clamp(26px, 5vw, 96px); align-items: center; max-width: 1180px; margin: 0 auto; }
+.sk-strings { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 0; }
+.sk-strings path { fill: none; stroke: #000; stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .35s ease; }
+.skills.open .sk-strings path { stroke-dashoffset: 0; transition: stroke-dashoffset .75s cubic-bezier(.3, .1, .2, 1) calc(var(--i, 0) * 90ms + 80ms); }
+.sk-col { position: relative; z-index: 1; display: grid; gap: clamp(22px, 3.4vw, 48px); }
+.sk-col.left { justify-items: end; }
+.sk-col.right { justify-items: start; }
+.sk-col.left .sk-card:nth-child(even) { margin-right: clamp(0px, 5vw, 70px); }
+.sk-col.right .sk-card:nth-child(even) { margin-left: clamp(0px, 5vw, 70px); }
+.sk-mid { position: relative; z-index: 2; display: grid; place-items: center; }
+.sk-pin { position: absolute; left: 50%; top: -6px; width: 10px; height: 10px; margin-left: -5px; background: #000; }
+.sk-hub { position: relative; display: grid; gap: 6px; justify-items: center; padding: clamp(18px, 2.2vw, 30px) clamp(22px, 3vw, 42px); background: #000; color: #fff; border: 0; cursor: pointer; font: inherit; box-shadow: 7px 7px 0 #bdbdbd; transform: rotate(-1.6deg); transition: transform .35s cubic-bezier(.2, .9, .3, 1.2); }
+.sk-hub b { font-family: var(--font-pixel); font-weight: 400; font-size: clamp(26px, 3.2vw, 48px); line-height: 1; }
+.sk-hub span { font-family: var(--font-sans); font-style: italic; font-size: clamp(12px, 1.1vw, 16px); opacity: .8; }
+.sk-hub .sk-pin { background: #fff; box-shadow: 0 0 0 1.5px #000; }
+.sk-hub:hover, .sk-hub:focus-visible { transform: rotate(0deg) scale(1.05); }
+/* a branch: a pinned note. Gathered, it is tucked small behind the middle card; open, it is in its place, a little askew */
+.sk-card { position: relative; width: min(100%, 300px); background: #fff; border: 1px solid #000; box-shadow: 6px 6px 0 #000; padding: 20px 18px 16px; opacity: 0;
+  transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(.3) rotate(calc(var(--tilt, 0deg) * 6));
+  transition: transform .5s cubic-bezier(.5, 0, .75, .4), opacity .25s ease .25s; }
+.skills.open .sk-card { opacity: 1; transform: rotate(var(--tilt, 0deg));
+  transition: transform .9s cubic-bezier(.2, .9, .25, 1.12) calc(var(--i, 0) * 90ms + 120ms), opacity .25s ease calc(var(--i, 0) * 90ms + 120ms); }
+.sk-card h3 { display: inline-block; font-family: var(--font-pixel); font-weight: 400; font-size: clamp(15px, 1.3vw, 19px); line-height: 1.2; margin: 0 0 12px; padding-bottom: 5px; border-bottom: 2px solid #000; }
+.sk-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-family: var(--font-sans); font-size: clamp(13px, 1.05vw, 16px); line-height: 1.3; }
+.sk-card li { position: relative; padding-left: 15px; overflow-wrap: anywhere; }
+.sk-card li::before { content: ''; position: absolute; left: 0; top: .48em; width: 5px; height: 5px; background: #000; }
+@media (max-width: 760px) {
+  /* on a phone: the middle card on top, the notes in one column under it */
+  .skills { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 26px; }
+  .sk-mid { order: -1; }
+  .sk-col { display: contents; }
+  .sk-card { width: min(100%, 330px); }
+  .sk-col .sk-card:nth-child(n) { margin-left: 0; margin-right: 0; }
+  .sk-card:nth-of-type(odd) { justify-self: start; } .sk-card:nth-of-type(even) { justify-self: end; }
+}
+@media (prefers-reduced-motion: reduce) { .sk-card, .skills.open .sk-card, .sk-strings path, .skills.open .sk-strings path, .sk-hub { transition: none; } }
+
+/* version 74: the chrome finish (Admin > Look & sound). The metal is pale, so it gets a fine dark edge where it
+   sits on white, and the cover lettering is no longer flipped where the liquid passes under it. */
+.nametube.chrome canvas { filter: url(#goo-fine) drop-shadow(0 0 .6px rgba(0, 0, 0, .9)); }
+.inkpour.chrome { filter: drop-shadow(0 0 .5px #000) drop-shadow(0 2px 3px rgba(0, 0, 0, .4)); }
+.nametube.bare.chrome, .nametube.bare.chrome.on { mix-blend-mode: normal; filter: none; }
+.hero.chrome .ferro { filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .28)); }
+/* over metal the cover lettering stays plain black (flipping it against grey makes it patchy), with a hair of white round it for the dark band */
+.hero.chrome .hero-mid { mix-blend-mode: normal; filter: invert(1) drop-shadow(0 0 1.5px rgba(255, 255, 255, .95)); }
+.hero.chrome > .liquid { mix-blend-mode: normal; filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, .95)); }
+@media (pointer: coarse) {
+  .nametube.chrome canvas { filter: drop-shadow(0 0 .6px rgba(0, 0, 0, .9)); }
+  .hero.chrome .ferro { filter: none; }
+}
+/* version 75: the record player stays. The sleeve and its disc are carried to and from the shelf on their own
+   (.vcarry); the arm belongs to the stand (.vplayer, which takes the place the disc slides out to) and only
+   lifts and lowers, also while the stand is empty. Its head is white, so it shows on the black disc. */
+.vnow, .vnow.tall { padding-right: 0; }
+.vcarry { position: relative; padding-right: 17%; transform-origin: 0 0; }
+.vplayer { position: absolute; top: 3%; bottom: 3%; right: 17%; aspect-ratio: 1; transform: translateX(46%); pointer-events: none; }
+.vnow.tall .vplayer { top: 50%; bottom: auto; width: 74%; height: auto; transform: translate(46%, -50%); }
+.vplayer.on .varm { transform: rotate(22deg); transition-delay: .6s; }
+.vstage.idle .varm { visibility: visible; }
+.varm { background: linear-gradient(#000, #000) 50% 60% / 2px 90% no-repeat, linear-gradient(#fff, #fff) 50% 60% / 5px 90% no-repeat; }
+.varm::after { background: #fff; border: 1.5px solid #000; box-sizing: border-box; }
+@media (min-width: 761px) { .vnow.tall .vcarry { padding-right: calc(min(86vh, 900px) * var(--r, .75) * .205); } }
+@media (max-width: 760px) {
+  .vcarry { padding-right: 19%; }
+  .vplayer { right: 19%; }
+  .vnow.tall .vcarry { padding-right: calc(76vh * var(--r, .75) * .163); }
+  .vplayer.on .varm { transform: rotate(10deg); }
+}

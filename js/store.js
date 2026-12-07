@@ -62,6 +62,15 @@
         pourIn: 1.5, pourOut: 1.5, nameIn: 1.5, nameOut: 0.7,
         nameEarly: true,     // start spelling the name while the ink is still pouring
         liquidOn: true, liquidSize: 1, liquidSpeed: 1, liquidTilt: true,
+        liquidStyle: 'ink',  // 'ink' (black) or 'chrome' (polished metal); the name at the top left follows it
+        // Skills, under About (Admin > Skills): a middle card and the branches that spread out from it
+        skillsOn: true, skillsTitle: 'Skills', skillsSub: 'my abilities',
+        skills: [
+          { title: 'Design', items: ['Graphic design', 'UI & UX design', 'Web design', 'Advertising'] },
+          { title: 'Tools', items: ['Photoshop', 'Lightroom', 'Figma', 'Canva', 'CapCut', 'VS Code'] },
+          { title: 'Soft skills', items: ['Communication', 'Creativity', 'Strategy', 'Attention to detail'] },
+          { title: 'Support', items: ['Virtual assistance', 'Administrative tasks', 'Remote collaboration'] }
+        ],
         introOn: true, introStyle: 'liquid',   // 'liquid' (a loading circle of liquid) or 'word' (the word to click)
         sdColor: '#c9c9c9',  // the colour of the SD cards in Graphic Designer (a project's own colour wins)
         cursorOn: true,      // the liquid drop cursor on computers and the water splash on click or tap

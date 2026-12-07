@@ -378,7 +378,7 @@
   // parks it in the middle, where it stays (still churning) until the next click sets it loose again.
   function ferro(hero, opt) {
     opt = opt || {};
-    var bigness = opt.size || 1, pace60 = (opt.speed || 1) / 60, song = null, stretch = 0, axis = 0; // set from Admin > Look & sound
+    var bigness = opt.size || 1, pace60 = (opt.speed || 1) / 60, song = null, stretch = 0, axis = 0, chrome = !!opt.chrome; // set from Admin > Look & sound
     var canvas = h('canvas', { class: 'ferro', 'aria-hidden': 'true' }), ctx = null;
     var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var W = 0, H = 0, S = 0, dpr = 1, G = 8, cols = 0, rows = 0, field = null, balls = [], raf = 0, born = 0, seen = true, topY = 0, navY = 0;
@@ -392,11 +392,31 @@
     function glSetup() {
       function shader(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; }
       var vs = shader(gl.VERTEX_SHADER, 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }');
-      var fs = shader(gl.FRAGMENT_SHADER, 'precision highp float; uniform vec2 res; uniform vec3 ball[26]; uniform vec3 shine;' +
-        'void main(){ vec2 p = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y); float f = 0.0;' +
-        'for (int i = 0; i < 26; i++) { vec2 d = p - ball[i].xy; f += ball[i].z * ball[i].z / (dot(d, d) + 0.01); }' +
-        'float a = smoothstep(0.97, 1.03, f); float g = 0.2 * max(0.0, 1.0 - distance(p, shine.xy) / shine.z);' +
-        'gl_FragColor = vec4(vec3(g) * a, a); }');
+      // Two finishes. Ink: flat black with one soft highlight. Chrome: the same shape, but each point is given
+      // a slope from how fast the liquid thins out there, and that slope picks a shade the way polished metal
+      // mirrors a bright sky over a dark horizon: pale across the top and middle, a dark band low on the
+      // sides, a thin dark rim, and a little rainbow sheen along the edges.
+      var fs = shader(gl.FRAGMENT_SHADER, !chrome
+        ? 'precision highp float; uniform vec2 res; uniform vec3 ball[26]; uniform vec3 shine; uniform float time;' +
+          'void main(){ vec2 p = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y); float f = 0.0;' +
+          'for (int i = 0; i < 26; i++) { vec2 d = p - ball[i].xy; f += ball[i].z * ball[i].z / (dot(d, d) + 0.01); }' +
+          'float a = smoothstep(0.97, 1.03, f); float g = 0.2 * max(0.0, 1.0 - distance(p, shine.xy) / shine.z);' +
+          'gl_FragColor = vec4(vec3(g) * a, a); }'
+        : 'precision highp float; uniform vec2 res; uniform vec3 ball[26]; uniform vec3 shine; uniform float time;' +
+          'void main(){ vec2 p = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y); float f = 0.0; vec2 g = vec2(0.0);' +
+          'for (int i = 0; i < 26; i++) { vec2 d = p - ball[i].xy; float q = dot(d, d) + 0.01; float w = ball[i].z * ball[i].z / q; f += w; g -= 2.0 * w * d / q; }' +
+          'float a = smoothstep(0.97, 1.03, f);' +
+          'float t = clamp((f - 1.0) / 1.6, 0.0, 1.0); float edge = 1.0 - smoothstep(0.0, 1.0, t);' +
+          'vec2 nd = g / (length(g) + 0.000001); vec2 n = -nd * edge;' +
+          'float v = clamp(0.5 - 0.5 * n.y + 0.06 * sin(n.x * 4.0 + time * 0.9), 0.0, 1.0);' +
+          'float c = mix(0.55, 0.80, smoothstep(0.0, 0.25, v));' +
+          'c = mix(c, 0.12, smoothstep(0.25, 0.36, v)); c = mix(c, 1.0, smoothstep(0.36, 0.44, v));' +
+          'c = mix(c, 0.88, smoothstep(0.44, 0.70, v)); c = mix(c, 0.97, smoothstep(0.70, 1.0, v));' +
+          'c *= mix(0.4, 1.0, smoothstep(0.0, 0.12, t));' +
+          'vec3 hue = 0.5 + 0.5 * cos(6.2832 * (edge * 1.3 + atan(nd.y, nd.x + 0.00001) * 0.16 + vec3(0.0, 0.33, 0.67)) + time * 0.4);' +
+          'vec3 col = mix(vec3(c), vec3(c) * 0.6 + hue * 0.45, edge * edge * 0.5);' +
+          'col += 0.22 * max(0.0, 1.0 - distance(p, shine.xy) / shine.z);' +
+          'gl_FragColor = vec4(min(col, vec3(1.0)) * a, a); }');
       if (!vs || !fs) return false;
       var pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
       if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
@@ -404,11 +424,11 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); // one triangle that covers the screen
       var at = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
-      glu = { res: gl.getUniformLocation(pr, 'res'), ball: gl.getUniformLocation(pr, 'ball'), shine: gl.getUniformLocation(pr, 'shine') };
+      glu = { res: gl.getUniformLocation(pr, 'res'), ball: gl.getUniformLocation(pr, 'ball'), shine: gl.getUniformLocation(pr, 'shine'), time: gl.getUniformLocation(pr, 'time') };
       gl.clearColor(0, 0, 0, 0);
       return true;
     }
-    if (lite) {
+    if (lite || chrome) { // (chrome is always drawn this way, on computers too: it needs a shade worked out for every point)
       try { gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }); } catch (e) { gl = null; }
       if (gl && !glSetup()) { gl = null; canvas = h('canvas', { class: 'ferro', 'aria-hidden': 'true' }); } // a canvas that tried and failed cannot be reused
       if (gl) {
@@ -439,6 +459,7 @@
       gl.uniform2f(glu.res, canvas.width, canvas.height);
       gl.uniform3fv(glu.ball, glBuf);
       gl.uniform3f(glu.shine, (mid.x - S * 0.04) * dpr, (mid.y - S * 0.06) * dpr, S * 0.13 * dpr);
+      if (glu.time) gl.uniform1f(glu.time, t % 1000);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     hero.insertBefore(canvas, hero.firstChild);
@@ -734,13 +755,24 @@
     var T_IN = opt.pourIn || 1.5, T_OUT = opt.pourOut || 1.5, N_IN = opt.nameIn || 1.5, N_OUT = opt.nameOut || 0.7, EARLY = opt.early !== false; // seconds, from Admin > Look & sound
     var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var canvas = h('canvas', { 'aria-hidden': 'true' }), ctx = canvas.getContext('2d');
-    var tube = h('a', { class: 'nametube' + (opt.tube === false ? ' bare' : ''), href: '#', 'aria-label': text + ', back to the top' }, canvas);
-    var pour = h('canvas', { class: 'inkpour', 'aria-hidden': 'true' }), pctx = pour.getContext('2d');
+    var CHROME = !!opt.chrome, metal = null, metalH = 0;
+    // the same polished-metal shading as the cover, top to bottom: pale, a dark horizon, a bright line, grey
+    function metalFill(c2, top, bottom, dark) {
+      var g = c2.createLinearGradient(0, top, 0, bottom);
+      // (the name is small lettering on a white tube. It is still silver, but the shading is fitted to the letters: pale tops, a
+      // dark horizon through the middle of the small letters, grey below. A fine dark line is then drawn round each letter.)
+      (dark ? [[0, '#ffffff'], [0.26, '#dde5ee'], [0.5, '#8793a0'], [0.585, '#4a525b'], [0.6, '#060606'], [0.67, '#161616'], [0.7, '#ffffff'], [0.8, '#c9c9c9'], [0.92, '#8c8c8c'], [1, '#f2f2f2']]
+        : [[0, '#ffffff'], [0.3, '#d2d2d2'], [0.47, '#2e2e2e'], [0.54, '#fbfbfb'], [0.8, '#a4a4a4'], [1, '#ededed']]).forEach(function (st) { g.addColorStop(st[0], st[1]); });
+      return g;
+    }
+    var tube = h('a', { class: 'nametube' + (opt.tube === false ? ' bare' : '') + (CHROME ? ' chrome' : ''), href: '#', 'aria-label': text + ', back to the top' }, canvas);
+    var pour = h('canvas', { class: 'inkpour' + (opt.chrome ? ' chrome' : ''), 'aria-hidden': 'true' }), pctx = pour.getContext('2d');
     var W = 0, H = 0, dpr = 1, drops = [], shapes = [], drips = [], raf = 0, last = 0, ptr = null, face = '', size = 0, mouth = 0, fat = 1;
     var want = 0, fill = 0, prog = 0, loose = 0, slosh = 0, sloshV = 0, lastY = window.scrollY, nextDrip = 0, from = null, respawn = false, pouring = false;
     var light = window.matchMedia('(pointer: coarse)').matches; // a phone or tablet: do the same thing with less
     var pace = 0.016, seenFrames = 0, cheap = light; // phones start in the light mode; computers drop to it only if they struggle
-    if (cheap) canvas.style.filter = 'none';
+    var PLAIN = CHROME ? 'drop-shadow(0 0 .6px rgba(0, 0, 0, .9))' : 'none'; // with no blur filter: nothing, or (for chrome) a fine dark edge
+    if (cheap) canvas.style.filter = PLAIN;
     // The lettering. To use another typeface (for example a licensed liquid display font), add it to the
     // page with @font-face and put its name first in this list.
     var FAMILY = 'Jost, sans-serif', WEIGHT = 600;
@@ -788,7 +820,7 @@
     // How far shape i is riding up or down right now: a wave that keeps rolling along the tube.
     function ride(i, t) { return Math.sin(t * 2.4 - i * 0.62) * size * 0.11 + Math.sin(t * 1.5 + i * 1.9) * size * 0.045; }
     // A ripple that sweeps along the tube every few seconds and melts each shape as it passes.
-    function melt(i, t) { var at = ((t * 0.55) % 3.4) / 3.4 * (shapes.length + 6) - 3; return Math.max(0, 1 - Math.abs(i - at) / 1.6); }
+    function melt(i, t) { var u = (t * 0.55) % 7.5; if (u > 3.4) return 0; var at = u / 3.4 * (shapes.length + 6) - 3; return Math.max(0, 1 - Math.abs(i - at) / 1.2) * 0.8; } // (it passes, then the name rests whole for a while: easier to read)
     // The ink crossing the screen between the cover and the mouth of the tube: a string of blobs, fat at the
     // cover end and thin where it enters the glass. `amount` runs 0 to 1 over the pour.
     function stream(amount, inward) {
@@ -835,6 +867,11 @@
       pctx.moveTo(ends[0] + ends[2], ends[1]); pctx.arc(ends[0], ends[1], ends[2], 0, 6.2832);       // rounded ends
       pctx.moveTo(ends[3] + ends[5], ends[4]); pctx.arc(ends[3], ends[4], ends[5], 0, 6.2832);
       pctx.fill();
+      if (CHROME) {
+        pctx.globalCompositeOperation = 'source-in';
+        pctx.fillStyle = metalFill(pctx, y0, y0 + chh); pctx.fillRect(x0, y0, cw, chh);
+        pctx.globalCompositeOperation = 'source-over';
+      }
     }    function frame(now) {
       raf = 0;
       var dt = Math.min(0.05, (now - last) / 1000 || 0), t = now / 1000, i;
@@ -842,7 +879,7 @@
       // second for a while), stop blurring the drops together: the name looks slightly grainier but moves smoothly.
       if (last && !cheap) {
         pace = pace * 0.92 + Math.min(0.1, (now - last) / 1000) * 0.08;
-        if (++seenFrames > 50 && pace > 0.026) { cheap = true; canvas.style.filter = 'none'; }
+        if (++seenFrames > 50 && pace > 0.026) { cheap = true; canvas.style.filter = PLAIN; }
       }
       last = now;
       // The order of events. Going in: the ink pours into the tube and pools, and only then gathers into the
@@ -892,7 +929,7 @@
       for (i = 0; i < shapes.length; i++) {
         var s = shapes[i];
         soft[i] = prog >= 1 ? Math.max(loose, melt(i, t)) : loose;
-        if (s.x + s.w * 0.5 > front || s.ch === ' ' || soft[i] > 0.3) continue;
+        if (s.x + s.w * 0.5 > front || s.ch === ' ' || soft[i] > 0.55) continue;
         var by = H / 2 + ride(i, t), squash = 1 + Math.sin(t * 2.4 - i * 0.62 + 1.2) * 0.09;
         ctx.setTransform(dpr * (2 - squash), 0, dpr * -lean * 0.5, dpr * squash, dpr * (s.x + s.w / 2 + lean * 3), dpr * by);
         if (s.img) ctx.drawImage(flower, -s.w / 2, -s.w / 2, s.w, s.w); else ctx.fillText(s.ch, -s.w / 2, size * 0.04);
@@ -905,7 +942,7 @@
         e = e * e * (3 - 2 * e);
         // on its way each drop runs along the middle of the tube, then rises or sinks into its place in a shape
         var x = p.hx + (p.tx - p.hx) * e, y = p.hy + (H / 2 - p.hy) * Math.sin(Math.PI * e) * 0.9 + (p.ty - p.hy) * e * e;
-        var stir = (1.1 - 0.3 * e) * (1 + 1.6 * sf);
+        var stir = (1.1 - 0.68 * e) * (1 + 2.6 * sf); // (set drops barely move, so the letters keep clean edges)
         x += Math.sin(t * 2.8 + p.ph) * stir - lean * (p.ty - H / 2) * 0.5 * e + lean * 3 * e;
         y += Math.cos(t * 2.3 + p.ph * 1.7) * stir + ride(p.si, t) * e + (p.fall || 0) + sf * e * Math.sin(t * 3 + p.ph) * 1.5;
         // Each drop can be knocked away from its place and is pulled back by a spring. Under the pointer the
@@ -929,6 +966,34 @@
         ctx.arc(fx, fy, rad, 0, 6.2832);
       }
       ctx.fill();
+      if (CHROME) { // everything just drawn in black is recoloured as metal, in one pass
+        if (!metal || metalH !== H) { metal = metalFill(ctx, H / 2 - size * 0.38, H / 2 + size * 0.4, true); metalH = H; }
+        ctx.globalCompositeOperation = 'source-in';
+        ctx.fillStyle = metal; ctx.fillRect(0, 0, W, H);
+        // what makes it read as chrome and not grey: the cover's faint rainbow sheen drifting along it, and a
+        // glint of light that sweeps across every few seconds. Both only touch the metal itself.
+        ctx.globalCompositeOperation = 'source-atop';
+        var drift = (t * 14) % W, sheen = ctx.createLinearGradient(drift - W, 0, drift + W, 0);
+        [[0, '255,120,205'], [0.125, '120,220,255'], [0.25, '255,238,140'], [0.375, '175,140,255'], [0.5, '255,120,205'], [0.625, '120,220,255'], [0.75, '255,238,140'], [0.875, '175,140,255'], [1, '255,120,205']]
+          .forEach(function (st) { sheen.addColorStop(st[0], 'rgba(' + st[1] + ',.2)'); });
+        ctx.fillStyle = sheen; ctx.fillRect(0, 0, W, H);
+        if (!still) {
+          var gx = (((t * 0.3) % 1.9) - 0.35) * W, glint = ctx.createLinearGradient(gx - size * 0.7, 0, gx + size * 0.7, size * 0.55);
+          glint.addColorStop(0, 'rgba(255,255,255,0)'); glint.addColorStop(0.5, 'rgba(255,255,255,.9)'); glint.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = glint; ctx.fillRect(0, 0, W, H);
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        // the set letters get a fine dark outline, so pale metal still reads on the white glass
+        ctx.strokeStyle = 'rgba(0, 0, 0, .9)'; ctx.lineWidth = 0.9; ctx.lineJoin = 'round';
+        for (i = 0; i < shapes.length; i++) {
+          var s2 = shapes[i];
+          if (s2.img || s2.ch === ' ' || s2.x + s2.w * 0.5 > front || soft[i] > 0.55) continue;
+          var sq2 = 1 + Math.sin(t * 2.4 - i * 0.62 + 1.2) * 0.09;
+          ctx.setTransform(dpr * (2 - sq2), 0, dpr * -lean * 0.5, dpr * sq2, dpr * (s2.x + s2.w / 2 + lean * 3), dpr * (H / 2 + ride(i, t)));
+          ctx.strokeText(s2.ch, -s2.w / 2, size * 0.04);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
       if (!want && fill <= 0) { tube.classList.remove('on'); pour.style.display = 'none'; pouring = false; return; } // empty: stop until wanted again
       if (!document.hidden) raf = requestAnimationFrame(frame);
     }
@@ -1379,6 +1444,57 @@
     }, Math.max(0, least - (performance.now() - spinAt)));
   }
 
+  // Skills, under About. One card in the middle says "Skills"; when the section comes into view the branches
+  // spread out from behind it, each a pinned note with its own list, and a string runs from the middle card to
+  // every note. Clicking the middle card gathers them back in, and again lets them out. The title, the line
+  // under it and every branch are set in Admin > Skills.
+  function skillsPart() {
+    var s = C.site;
+    var list = (Array.isArray(s.skills) ? s.skills : []).map(function (b) {
+      return { title: String((b && b.title) || '').trim(), items: (Array.isArray(b && b.items) ? b.items : []).map(function (x) { return String(x).trim(); }).filter(Boolean) };
+    }).filter(function (b) { return b.title || b.items.length; });
+    if (s.skillsOn === false || !list.length) return null;
+    var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'sk-strings'); svg.setAttribute('aria-hidden', 'true');
+    var hub = h('button', { class: 'sk-hub', type: 'button', 'aria-expanded': 'false' }, h('i', { class: 'sk-pin' }), h('b', { text: T('skillsTitle') || 'Skills' }), T('skillsSub') ? h('span', { text: T('skillsSub') }) : null);
+    var left = h('div', { class: 'sk-col left' }), right = h('div', { class: 'sk-col right' });
+    var TILT = [-2.2, 1.6, 1.1, -1.4, 2, -0.8];
+    var cards = list.map(function (b, i) {
+      var card = h('article', { class: 'sk-card', style: '--i:' + i + ';--tilt:' + TILT[i % TILT.length] + 'deg;order:' + i },
+        h('i', { class: 'sk-pin' }), b.title ? h('h3', { text: b.title }) : null,
+        b.items.length ? h('ul', null, b.items.map(function (x) { return h('li', { text: x }); })) : null);
+      (i % 2 ? right : left).appendChild(card); // branches take turns, left then right
+      return card;
+    });
+    var paths = cards.map(function (c, i) { var p = document.createElementNS(NS, 'path'); p.setAttribute('pathLength', '1'); p.style.setProperty('--i', i); svg.appendChild(p); return p; });
+    var box = h('div', { class: 'skills' }, svg, left, h('div', { class: 'sk-mid' }, hub), right);
+    function centre(el) { // where its middle is inside the box, ignoring any tilt or travel it is showing
+      var x = 0, y = 0, e = el;
+      while (e && e !== box) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; }
+      return { x: x + el.offsetWidth / 2, y: y + el.offsetHeight / 2 };
+    }
+    function measure() {
+      if (!box.offsetWidth) return;
+      svg.setAttribute('viewBox', '0 0 ' + box.offsetWidth + ' ' + box.offsetHeight);
+      var c = centre(hub);
+      cards.forEach(function (card, i) {
+        var k = centre(card), sag = Math.min(60, Math.abs(k.x - c.x) * 0.16 + 12);
+        card.style.setProperty('--dx', (c.x - k.x).toFixed(1) + 'px'); card.style.setProperty('--dy', (c.y - k.y).toFixed(1) + 'px'); // how far it is from the middle card: where it starts from
+        paths[i].setAttribute('d', 'M' + c.x.toFixed(1) + ' ' + c.y.toFixed(1) + ' Q' + ((c.x + k.x) / 2).toFixed(1) + ' ' + ((c.y + k.y) / 2 + sag).toFixed(1) + ' ' + k.x.toFixed(1) + ' ' + k.y.toFixed(1)); // a string with a little sag
+      });
+    }
+    function set(open) { box.classList.toggle('open', open); hub.setAttribute('aria-expanded', String(open)); }
+    hub.addEventListener('click', function () { measure(); set(!box.classList.contains('open')); });
+    if (window.ResizeObserver) new ResizeObserver(measure).observe(box); else window.addEventListener('resize', measure);
+    if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(function () { measure(); set(true); }, 0);
+    else new IntersectionObserver(function (seen, io) {
+      if (!seen[0].isIntersecting) return;
+      io.disconnect(); measure();
+      setTimeout(function () { set(true); }, 250);
+    }, { threshold: 0.15 }).observe(box);
+    return h('section', { class: 'skills-sec', id: 'skills' }, box);
+  }
+
   var HELLOS = ['Hello', 'Hola', 'Bonjour', 'こんにちは', 'Hallo', '안녕하세요', 'Olá', '你好', 'Kumusta', 'Mabuhay'];
   function home() {
     var s = C.site;
@@ -1432,14 +1548,15 @@
             s.roles.map(function (r, i) { return h('span', { class: 'tag t' + (i + 1), text: '( ' + (i + 1) + ' )' + r }); }))),
         h('div', { class: 'hero-foot' }, clock));
     // One page, top to bottom: cover, about, projects, contact.
-    [hero, marquee(), aboutBlock(false)].concat(projectsParts(), [contactPart(), footer(), toTop()]).forEach(function (part) { app.appendChild(part); });
+    [hero, marquee(), aboutBlock(false), skillsPart()].concat(projectsParts(), [contactPart(), footer(), toTop()]).filter(Boolean).forEach(function (part) { app.appendChild(part); });
     function num(v, d, lo, hi) { v = parseFloat(v); return v >= lo && v <= hi ? v : d; }
     // Everything here is set in Admin > Look & sound.
     flow = s.liquidOn === false
       ? { start: function () {}, where: function () { return null; }, ink: function () {}, spawn: function () { return null; }, release: function () {}, beatFrom: function () {} }
-      : ferro(hero, { size: num(s.liquidSize, 1, 0.3, 2), speed: num(s.liquidSpeed, 1, 0.2, 3), tilt: s.liquidTilt !== false });
+      : ferro(hero, { size: num(s.liquidSize, 1, 0.3, 2), speed: num(s.liquidSpeed, 1, 0.2, 3), tilt: s.liquidTilt !== false, chrome: s.liquidStyle === 'chrome' });
+    hero.classList.toggle('chrome', s.liquidStyle === 'chrome');
     if (s.showName !== false) nameTube((s.tubeName || '').trim() || s.cardName, s.liquidOn === false ? null : flow, {
-      tube: s.showTube !== false, early: s.nameEarly !== false,
+      tube: s.showTube !== false, early: s.nameEarly !== false, chrome: s.liquidStyle === 'chrome',
       pourIn: num(s.pourIn, 1.5, 0.2, 8), pourOut: num(s.pourOut, 1.5, 0.2, 8), nameIn: num(s.nameIn, 1.5, 0.2, 8), nameOut: num(s.nameOut, 0.7, 0.2, 8)
     });
     if (s.song && s.song.parts && s.song.parts.length) soundButton(s.song, flow, num(s.songVolume, 0.8, 0, 1), num(s.songBeat, 1, 0, 3));
@@ -1797,7 +1914,11 @@
         description: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.' });
     }
     var skin = h('i', { class: 'vskin' }), art = h('div', { class: 'vart' });
-    var sleeve = h('div', { class: 'vsleeve' }, art, skin), disc = h('div', { class: 'vdisc', 'aria-hidden': 'true' }, h('i'), h('b', { class: 'varm' })); // the disc, its label, and the player's arm that comes down on it
+    var sleeve = h('div', { class: 'vsleeve' }, art, skin), disc = h('div', { class: 'vdisc', 'aria-hidden': 'true' }, h('i')); // the disc and its label
+    // The player's arm belongs to the stand, not to the record: it stays where it is and only lifts and lowers,
+    // while the sleeve and its disc (carry) are what travel to and from the shelf.
+    var player = h('div', { class: 'vplayer', 'aria-hidden': 'true' }, h('b', { class: 'varm' }));
+    function turn(on) { disc.classList.toggle('on', on); player.classList.toggle('on', on); }
     var info = h('div', { class: 'vinfo', 'aria-live': 'polite' });
     // A record can hold several pictures (the screens of one project). Arrows on the sleeve step through them,
     // and a small counter says which one is showing.
@@ -1806,7 +1927,7 @@
     var prevB = h('button', { class: 'vslide prev', type: 'button', 'aria-label': 'Previous picture', onclick: function (e) { hush(e); slide(si - 1); }, onkeydown: hush }, UI.arrow('left'));
     var nextB = h('button', { class: 'vslide next', type: 'button', 'aria-label': 'Next picture', onclick: function (e) { hush(e); slide(si + 1); }, onkeydown: hush }, UI.arrow('right'));
     sleeve.append(prevB, nextB, counter); // on the sleeve itself, so they sit on the picture whatever its shape
-    var now = h('div', { class: 'vnow' }, disc, sleeve);
+    var carry = h('div', { class: 'vcarry' }, disc, sleeve), now = h('div', { class: 'vnow' }, carry, player);
     var stage = h('div', { class: 'vstage' }, now, info);
     var recs = [], timer = 0, cur = -1, busy = false;
     function slide(k) {
@@ -1850,22 +1971,22 @@
       recs.forEach(function (b, k) { b.classList.toggle('out', k === n); k === n ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); });
       clearTimeout(timer);
       skin.style.background = shade(n);
-      if (!from || still) { disc.classList.add('on'); return; }
+      if (!from || still) { turn(true); return; }
       // lift the spine straight up out of the shelf, carry it to the stand, and let it open out into the picture.
       // The disc is inside the sleeve the whole way: it goes back in at once, travels with it, and only
       // slides out again after the sleeve has landed.
-      disc.style.transition = 'none'; disc.classList.remove('on'); void disc.offsetWidth; disc.style.transition = '';
+      disc.style.transition = 'none'; turn(false); void disc.offsetWidth; disc.style.transition = '';
       var r0 = stage.getBoundingClientRect();
       if (r0.top < 0 || r0.top > window.innerHeight * 0.55) stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
       var a = from.getBoundingClientRect(), b = sleeve.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
       var thin = 'scale(' + (a.width / b.width) + ',' + (a.height / b.height) + ')';
-      now.animate([
+      carry.animate([
         { transform: 'translate(' + dx + 'px,' + dy + 'px) ' + thin },
         { transform: 'translate(' + dx + 'px,' + (dy - a.height * 0.95) + 'px) ' + thin, offset: 0.3 },
         { transform: 'none' }
       ], { duration: 950, easing: 'cubic-bezier(.4, 0, .2, 1)' });
       skin.animate([{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0 }], { duration: 950, easing: 'ease-in' }); // the plain spine gives way to the picture
-      timer = setTimeout(function () { disc.classList.add('on'); }, 860);
+      timer = setTimeout(function () { turn(true); }, 860);
     }
     // Clicking the record on the stand puts it away: the disc slides back into the sleeve, the sleeve closes
     // down to a spine again and drops into the gap it left in the shelf. The stand then waits, empty, for the
@@ -1885,7 +2006,7 @@
         if (then) then();
       }
       clearTimeout(timer);
-      disc.classList.remove('on');
+      turn(false);
       if (still) { rest(); return; }
       busy = true;
       skin.style.background = shade(n);
@@ -1893,7 +2014,7 @@
         var a = slot.getBoundingClientRect(), b = sleeve.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
         var thin = 'scale(' + (a.width / b.width) + ',' + (a.height / b.height) + ')';
         skin.animate([{ opacity: 0 }, { opacity: 1, offset: 0.5 }, { opacity: 1 }], { duration: 900, easing: 'ease-out', fill: 'forwards' });
-        now.animate([
+        carry.animate([
           { transform: 'none' },
           { transform: 'translate(' + dx + 'px,' + (dy - a.height * 0.95) + 'px) ' + thin, offset: 0.7 },
           { transform: 'translate(' + dx + 'px,' + dy + 'px) ' + thin }

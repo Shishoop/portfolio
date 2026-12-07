@@ -60,11 +60,11 @@
   }
 
   /* ---------- shell ---------- */
-  var VIEWS = [['projects', 'Projects'], ['texts', 'Site texts'], ['look', 'Look & sound'], ['contact', 'Contact info'], ['messages', 'Messages'], ['chats', 'Chats'], ['backup', 'Backup']];
+  var VIEWS = [['projects', 'Projects'], ['texts', 'Site texts'], ['skills', 'Skills'], ['look', 'Look & sound'], ['contact', 'Contact info'], ['messages', 'Messages'], ['chats', 'Chats'], ['backup', 'Backup']];
   var chatTimers = [];
   function render() {
     chatTimers.forEach(clearInterval); chatTimers = []; // leaving Chats stops it asking for new messages
-    var body = ({ projects: projectsView, texts: textsView, look: lookView, contact: contactView, messages: messagesView, chats: chatsView, backup: backupView })[view]();
+    var body = ({ projects: projectsView, texts: textsView, skills: skillsView, look: lookView, contact: contactView, messages: messagesView, chats: chatsView, backup: backupView })[view]();
     app.replaceChildren(
       h('header', { class: 'top' },
         h('a', { class: 'brand', href: 'index.html' }, h('img', { src: 'assets/flower.png', alt: '' }), 'Admin'),
@@ -509,10 +509,54 @@
     ]);
   }
 
+  /* ---------- skills ---------- */
+  // The Skills section under About: a middle card, and the branches that spread out from it. Each branch is a
+  // note with a title and a list, one skill to a line. Branches can be added, removed and put in order; on the
+  // site they take turns left and right of the middle card in this order.
+  function skillsView() {
+    var s = C.site;
+    var draft = (Array.isArray(s.skills) ? s.skills : []).map(function (b) { return { title: (b && b.title) || '', items: (Array.isArray(b && b.items) ? b.items : []).join('\n') }; });
+    var on = h('input', { type: 'checkbox' }); on.checked = s.skillsOn !== false;
+    var title = h('input', { type: 'text', placeholder: 'Skills' }); title.value = s.skillsTitle || '';
+    var sub = h('input', { type: 'text', placeholder: 'my abilities' }); sub.value = s.skillsSub || '';
+    var rows = h('div', { class: 'sk-rows' });
+    function draw() {
+      rows.replaceChildren.apply(rows, draft.map(function (b, i) {
+        var t = h('input', { type: 'text', placeholder: 'Branch title, for example Tools', oninput: function () { b.title = t.value; } }); t.value = b.title;
+        var list = h('textarea', { rows: '5', placeholder: 'One skill on each line', oninput: function () { b.items = list.value; } }); list.value = b.items;
+        return h('div', { class: 'sk-row' },
+          h('div', { class: 'sk-head' }, h('b', { text: 'Branch ' + (i + 1) + (i % 2 ? ' (right)' : ' (left)') }),
+            h('span', { class: 'order' },
+              h('button', { type: 'button', 'aria-label': 'Move earlier', disabled: i === 0, text: '▲', onclick: function () { draft.splice(i - 1, 0, draft.splice(i, 1)[0]); draw(); } }),
+              h('button', { type: 'button', 'aria-label': 'Move later', disabled: i === draft.length - 1, text: '▼', onclick: function () { draft.splice(i + 1, 0, draft.splice(i, 1)[0]); draw(); } }),
+              h('button', { type: 'button', class: 'linkish', text: 'Remove', onclick: function () { draft.splice(i, 1); draw(); } }))),
+          field('Title', t), field('Skills, one on each line', list));
+      }).concat(draft.length ? [] : [h('p', { class: 'note', text: 'No branches yet. Add one below; with none, the section is not shown.' })]));
+    }
+    draw();
+    var form = h('form', { class: 'form wide', onsubmit: function (e) {
+      e.preventDefault();
+      s.skillsOn = on.checked; s.skillsTitle = title.value.trim(); s.skillsSub = sub.value.trim();
+      s.skills = draft.map(function (b) {
+        return { title: b.title.trim(), items: b.items.split('\n').map(function (x) { return x.trim(); }).filter(Boolean) };
+      }).filter(function (b) { return b.title || b.items.length; });
+      persist().then(function () { draft = s.skills.map(function (b) { return { title: b.title, items: b.items.join('\n') }; }); draw(); });
+    } },
+      h('label', { class: 'check' }, on, 'Show the Skills section under About'),
+      field('Word on the middle card', title), field('Line under it', sub),
+      h('h2', { text: 'Branches' }),
+      h('p', { class: 'note', text: 'Each branch is a note that spreads out from the middle card. They take turns left and right in this order.' }),
+      rows,
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn ghost', type: 'button', text: '+ Add a branch', onclick: function () { draft.push({ title: '', items: '' }); draw(); var all = rows.querySelectorAll('.sk-row input'); if (all.length) all[all.length - 1].focus(); } }),
+        h('button', { class: 'btn', type: 'submit', text: 'Save' })));
+    return h('div', null, h('h1', { text: 'Skills' }), form);
+  }
+
   /* ---------- look & sound ---------- */
   // What each setting is when nothing has been changed. "Reset" puts these back.
   var LOOK = { tubeName: '', showName: true, showTube: true, pourIn: 1.5, pourOut: 1.5, nameIn: 1.5, nameOut: 0.7, nameEarly: true,
-    liquidOn: true, liquidSize: 1, liquidSpeed: 1, liquidTilt: true, introOn: true, introStyle: 'liquid', sdColor: '#c9c9c9', chatOn: true, chatHello: '', navSide: 'bottom', songVolume: 0.8, songBeat: 1 };
+    liquidOn: true, liquidSize: 1, liquidSpeed: 1, liquidTilt: true, liquidStyle: 'ink', introOn: true, introStyle: 'liquid', sdColor: '#c9c9c9', chatOn: true, chatHello: '', navSide: 'bottom', songVolume: 0.8, songBeat: 1 };
   function lookView() {
     var s = C.site, get = {};
     function tick(key, label) {
@@ -547,6 +591,11 @@
     get.introStyle = function () { return introKind.value; };
     var sdCol = h('input', { type: 'color', 'aria-label': 'SD card colour' });
     sdCol.value = /^#[0-9a-f]{6}$/i.test(s.sdColor || '') ? s.sdColor : '#c9c9c9';
+    var finish = h('select', null,
+      h('option', { value: 'ink', text: 'Black ink' }),
+      h('option', { value: 'chrome', text: 'Chrome (polished metal)' }));
+    finish.value = s.liquidStyle === 'chrome' ? 'chrome' : 'ink';
+    get.liquidStyle = function () { return finish.value; };
     var hello = h('input', { type: 'text', placeholder: 'Hi, I am ' + (s.name || s.cardName) + "'s assistant…" });
     hello.value = s.chatHello || '';
     get.chatHello = function () { return hello.value.trim(); };
@@ -602,7 +651,8 @@
       h('div', { class: 'pair' }, secs('nameIn', 'Name forming'), secs('nameOut', 'Name melting away')),
       tick('nameEarly', 'Start spelling the name while the ink is still pouring'),
       h('h2', { text: 'Cover liquid' }),
-      tick('liquidOn', 'Show the black liquid on the cover'),
+      tick('liquidOn', 'Show the liquid on the cover'),
+      field('Finish (the name at the top left follows it)', finish),
       slide('liquidSize', 'Size', 0.5, 1.5),
       slide('liquidSpeed', 'How lively it is', 0.4, 2, function (v) { return v < 0.8 ? '(calm)' : v > 1.3 ? '(restless)' : ''; }),
       tick('liquidTilt', 'On phones, let it follow the way the phone is tilted'),
