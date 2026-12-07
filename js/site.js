@@ -755,13 +755,15 @@
     var T_IN = opt.pourIn || 1.5, T_OUT = opt.pourOut || 1.5, N_IN = opt.nameIn || 1.5, N_OUT = opt.nameOut || 0.7, EARLY = opt.early !== false; // seconds, from Admin > Look & sound
     var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var canvas = h('canvas', { 'aria-hidden': 'true' }), ctx = canvas.getContext('2d');
-    var CHROME = !!opt.chrome, metal = null, metalH = 0;
+    var CHROME = !!opt.chrome, metal = null, metalB = null, metalH = 0, split = 0, track = 0;
     // the same polished-metal shading as the cover, top to bottom: pale, a dark horizon, a bright line, grey
     function metalFill(c2, top, bottom, dark) {
       var g = c2.createLinearGradient(0, top, 0, bottom);
-      // (the name is small lettering on a white tube. It is still silver, but the shading is fitted to the letters: pale tops, a
-      // dark horizon through the middle of the small letters, grey below. A fine dark line is then drawn round each letter.)
-      (dark ? [[0, '#ffffff'], [0.26, '#dde5ee'], [0.5, '#8793a0'], [0.585, '#4a525b'], [0.6, '#060606'], [0.67, '#161616'], [0.7, '#ffffff'], [0.8, '#c9c9c9'], [0.92, '#8c8c8c'], [1, '#f2f2f2']]
+      // (three kinds. 'name': the small letters in the tube. They are the flower's silver, but the dark band is kept as thick as
+      // it is on the flower, because squeezed to letter size it would be thinner than a pixel and the letters would wash out.
+      // true: the flower in the tube. Otherwise: the stream that pours across the page.)
+      (dark === 'name' ? [[0, '#ffffff'], [0.18, '#d3dbe5'], [0.4, '#8590a0'], [0.5, '#39414a'], [0.52, '#050505'], [0.68, '#141414'], [0.72, '#ffffff'], [0.84, '#bcbcbc'], [1, '#808080']]
+        : dark ? [[0, '#ffffff'], [0.26, '#dde5ee'], [0.5, '#8793a0'], [0.585, '#4a525b'], [0.6, '#060606'], [0.67, '#161616'], [0.7, '#ffffff'], [0.8, '#c9c9c9'], [0.92, '#8c8c8c'], [1, '#f2f2f2']]
         : [[0, '#ffffff'], [0.3, '#d2d2d2'], [0.47, '#2e2e2e'], [0.54, '#fbfbfb'], [0.8, '#a4a4a4'], [1, '#ededed']]).forEach(function (st) { g.addColorStop(st[0], st[1]); });
       return g;
     }
@@ -791,14 +793,16 @@
       dpr = Math.min(2, window.devicePixelRatio || 1);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.font = face;
       var fl = flower.naturalWidth ? fs * 1.2 : 0, gapF = fl ? fs * 0.42 : 0; // the flower sits first, then the name
-      H = Math.round(fs * 2.3); W = Math.ceil(fl + gapF + ctx.measureText(text).width + pad * 2);
+      track = CHROME ? fs * 0.13 : 0; // chrome letters are pale, so they are set a little apart to stay readable; the black name keeps its closer spacing
+      split = fl ? pad + fl + gapF * 0.5 : 0; // where the flower ends and the name begins
+      H = Math.round(fs * 2.3); W = Math.ceil(fl + gapF + ctx.measureText(text).width + track * (text.length - 1) + pad * 2);
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
       ctx.font = face; // resizing a canvas wipes its settings, so the typeface has to be set again before measuring
       // every shape in the tube: the flower, then each letter, so each can move on its own
       shapes = [];
       if (fl) shapes.push({ img: true, x: pad, w: fl });
-      for (i = 0; i < text.length; i++) shapes.push({ ch: text.charAt(i), x: pad + fl + gapF + ctx.measureText(text.slice(0, i)).width, w: ctx.measureText(text.charAt(i)).width });
+      for (i = 0; i < text.length; i++) shapes.push({ ch: text.charAt(i), x: pad + fl + gapF + ctx.measureText(text.slice(0, i)).width + track * i, w: ctx.measureText(text.charAt(i)).width });
       // draw them once on a hidden canvas, then read back where the ink is: those are the drops' places
       var k = 3, off = document.createElement('canvas'), o = off.getContext('2d', { willReadFrequently: true });
       off.width = W * k; off.height = H * k;
@@ -967,9 +971,12 @@
       }
       ctx.fill();
       if (CHROME) { // everything just drawn in black is recoloured as metal, in one pass
-        if (!metal || metalH !== H) { metal = metalFill(ctx, H / 2 - size * 0.38, H / 2 + size * 0.4, true); metalH = H; }
-        ctx.globalCompositeOperation = 'source-in';
-        ctx.fillStyle = metal; ctx.fillRect(0, 0, W, H);
+        // The flower and the letters are the same metal. The flower is taller, so it shows the whole sweep from
+        // white through the dark band to grey; the letters get that same sweep squeezed into their own height.
+        if (!metal || metalH !== H) { metal = metalFill(ctx, H / 2 - size * 0.38, H / 2 + size * 0.4, true); metalB = metalFill(ctx, H / 2 - size * 0.14, H / 2 + size * 0.36, 'name'); metalH = H; }
+        ctx.globalCompositeOperation = 'source-atop'; // (paints only where there is ink, and leaves the rest of the canvas alone, so the two halves can be filled one after the other)
+        ctx.fillStyle = metal; ctx.fillRect(0, 0, split, H);
+        ctx.fillStyle = metalB; ctx.fillRect(split, 0, W - split, H);
         // what makes it read as chrome and not grey: the cover's faint rainbow sheen drifting along it, and a
         // glint of light that sweeps across every few seconds. Both only touch the metal itself.
         ctx.globalCompositeOperation = 'source-atop';
@@ -983,8 +990,8 @@
           ctx.fillStyle = glint; ctx.fillRect(0, 0, W, H);
         }
         ctx.globalCompositeOperation = 'source-over';
-        // the set letters get a fine dark outline, so pale metal still reads on the white glass
-        ctx.strokeStyle = 'rgba(0, 0, 0, .9)'; ctx.lineWidth = 0.9; ctx.lineJoin = 'round';
+        // the set letters get only a hairline round them (the flower has none), so they stay the same pale metal
+        ctx.strokeStyle = 'rgba(0, 0, 0, .45)'; ctx.lineWidth = 0.5; ctx.lineJoin = 'round';
         for (i = 0; i < shapes.length; i++) {
           var s2 = shapes[i];
           if (s2.img || s2.ch === ' ' || s2.x + s2.w * 0.5 > front || soft[i] > 0.55) continue;
