@@ -1,7 +1,9 @@
 (function () {
   var h = UI.h, img = UI.img, folder = UI.folder;
   var TOOLS = ['photoshop', 'canva', 'figma', 'excel', 'word', 'powerpoint', 'vscode', 'capcut', 'claude', 'gemini', 'jira', 'chatgpt', 'lightroom'];
-  var CATS = Store.CATEGORIES, SHADES = Store.SHADES;
+  var CATS = Store.CATEGORIES.filter(function (c) { return c !== 'custom'; }), SHADES = Store.SHADES;
+  function categoriesOf(p) { return Array.isArray(p.categories) ? p.categories : (p.category ? [p.category] : []); }
+  function locationOf(p) { return p.location || p.category || CATS[0]; }
   var app = document.getElementById('app');
   var page = document.body.getAttribute('data-page');
   var C;
@@ -1455,7 +1457,7 @@
 
   /* ---------- projects ---------- */
   function byCat(cat) {
-    return C.projects.filter(function (p) { return p.category === cat && p.published; });
+    return C.projects.filter(function (p) { return locationOf(p) === cat && p.published; });
   }
 
   // a close cross in the same squares as the arrows
@@ -1475,8 +1477,12 @@
     return svg;
   }
   // black or white, whichever reads better on a colour
+  function firstTone(value) {
+    var m = /^linear-gradient\(\s*-?[0-9.]+deg\s*,\s*(#[0-9a-f]{6})\s*,\s*#[0-9a-f]{6}\s*\)$/i.exec(value || '');
+    return m ? m[1] : value;
+  }
   function inkOn(hex) {
-    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(firstTone(hex) || '');
     if (!m) return '#000';
     return (parseInt(m[1], 16) * 299 + parseInt(m[2], 16) * 587 + parseInt(m[3], 16) * 114) / 1000 > 140 ? '#000' : '#fff';
   }
@@ -1799,8 +1805,7 @@
     function hush(e) { e.stopPropagation(); } // these sit on the sleeve, whose own click puts the record away
     var prevB = h('button', { class: 'vslide prev', type: 'button', 'aria-label': 'Previous picture', onclick: function (e) { hush(e); slide(si - 1); }, onkeydown: hush }, UI.arrow('left'));
     var nextB = h('button', { class: 'vslide next', type: 'button', 'aria-label': 'Next picture', onclick: function (e) { hush(e); slide(si + 1); }, onkeydown: hush }, UI.arrow('right'));
-    sleeve.append(prevB, nextB, counter); // on the sleeve itself, so they sit on the picture whatever its shape
-    var now = h('div', { class: 'vnow' }, disc, sleeve);
+    var now = h('div', { class: 'vnow' }, disc, sleeve, prevB, nextB, counter);
     var stage = h('div', { class: 'vstage' }, now, info);
     var recs = [], timer = 0, cur = -1, busy = false;
     function slide(k) {
@@ -1815,10 +1820,10 @@
     function shade(n) { var p = list[n]; return (p && p.color) || SHADES[n % SHADES.length]; } // the project's own colour if it has one
     // Puts a picture on the sleeve and lets the sleeve take that picture's shape. With no picture it is 16:9.
     function put(p, n, ref) {
-      sleeve.style.aspectRatio = '16 / 9'; now.style.setProperty('--r', '1.778'); now.classList.remove('tall');
+      sleeve.style.aspectRatio = '16 / 9'; now.style.setProperty('--r', '1.778');
       if (!ref) { art.replaceChildren(h('span', { class: 'vblank', style: 'background:' + shade(n), text: p.title || 'Project ' + (n + 1) })); return; }
       var pic = img(ref, '', p.title);
-      var size = function () { if (!pic.naturalWidth) return; var r = Math.max(0.5, Math.min(2.4, pic.naturalWidth / pic.naturalHeight)); /* down to 1:2, so a 9:16 phone screen shows whole */ sleeve.style.aspectRatio = String(r); now.style.setProperty('--r', r.toFixed(3)); now.classList.toggle('tall', r < 1); }; // an upright picture gets a taller stand and a disc sized to its width
+      var size = function () { if (!pic.naturalWidth) return; var r = Math.max(0.62, Math.min(2.4, pic.naturalWidth / pic.naturalHeight)); sleeve.style.aspectRatio = String(r); now.style.setProperty('--r', r.toFixed(3)); };
       pic.addEventListener('load', size); size();
       art.replaceChildren(pic);
     }
@@ -1938,7 +1943,7 @@
     list.forEach(function (p, n) {
       var col = p.color || SHADES[n % 4], pc = h('span', { class: 'fpages' });
       grid.append(h('button', { onclick: function (e) { popup(p, e.currentTarget, col); } },
-        h('span', { class: 'fwrap fopen' + (tint(col).indexOf('#fff') > 0 ? ' dark' : ''), style: 'display:block;' + tint(col) }, folder(col),
+        h('span', { class: 'fwrap fopen' + (tint(col).indexOf('#fff') > 0 ? ' dark' : ''), style: 'display:block;' + tint(col) }, folder(firstTone(col)),
           h('span', { class: 'fpaper' }, pc), h('span', { class: 'ffront' }, h('i'))),
         h('span', { class: 'name', text: p.title })));
       counters.push(function () {
@@ -1962,10 +1967,13 @@
 
   // Picks black or white lettering so it stays readable on whatever folder colour was chosen.
   function tint(color) {
-    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color || '');
+    var paint = color || '';
+    var base = firstTone(paint);
+    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(base || '');
     if (!m) return '';
+    var background = /^linear-gradient\(\s*-?[0-9.]+deg\s*,\s*#[0-9a-f]{6}\s*,\s*#[0-9a-f]{6}\s*\)$/i.test(paint) ? paint : base;
     var lum = (parseInt(m[1], 16) * 299 + parseInt(m[2], 16) * 587 + parseInt(m[3], 16) * 114) / 1000;
-    return '--fc:' + color + ';--fct:' + (lum > 150 ? '#000' : '#fff');
+    return '--fc:' + background + ';--fct:' + (lum > 150 ? '#000' : '#fff');
   }
   // One project opens as a folder lying flat with a sheet on each side, like an open book. Turning the
   // page curls the right-hand sheet over by its bottom corner and lays it down on the left. Nothing
@@ -2231,7 +2239,7 @@
 
   function projectsParts() {
     var s = C.site, parts = [];
-    var render = { graphic: graphic, video: video, uiux: uiux, developer: developer };
+    var render = { graphic: graphic, video: video, uiux: uiux, developer: developer, custom: developer };
     var flow = heroIcons(); // the tool icons drift across behind the title
     parts.push(h('header', { class: 'phero', id: 'projects' }, flow.back, h('div', { class: 'pmid' }, h('h2', { class: 'ptitle', text: s.projectsTitle })),
       h('nav', { class: 'catnav', 'aria-label': 'Project categories' }, CATS.map(function (c, i) {
@@ -2245,7 +2253,7 @@
       else if (c === 'video') body = video(list); // always shows its five cases, filled or not
       else if (!list.length && c !== 'developer') body = h('p', { class: 'empty', text: T('emptySection') });
       else body = render[c](list);
-      parts.push(h('section', { class: 'section' + (c === 'developer' ? ' dev' : ''), id: c },
+      parts.push(h('section', { class: 'section' + (c === 'developer' || c === 'custom' ? ' dev' : ''), id: c },
         h('h2', { text: s.roles[i] }), body));
     });
     return parts;
@@ -2361,7 +2369,7 @@
     var SHOWN = {};
     SHOWN[MAIN[0]] = T('chatChip1'); SHOWN[MAIN[1]] = T('chatChip2'); SHOWN[MAIN[2]] = T('chatChip3'); SHOWN[MAIN[3]] = T('chatChip4');
     SHOWN[MAIN[4]] = T('chatTalk', owner); SHOWN['End chat'] = T('chatEnd'); SHOWN['Never mind'] = T('chatNever');
-    function count(cat) { return C.projects.filter(function (p) { return p.category === cat && p.published !== false; }).length; }
+    function count(cat) { return C.projects.filter(function (p) { return locationOf(p) === cat && p.published !== false; }).length; }
     function reach() {
       var out = [{ label: 'Email', href: 'mailto:' + s.email }];
       [['Instagram', s.instagram], ['Facebook', s.facebook], ['Linkedin', s.linkedin]].forEach(function (l) { if (l[1]) out.push({ label: l[0], href: l[1] }); });
