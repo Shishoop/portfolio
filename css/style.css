@@ -558,7 +558,7 @@ html.locked, html.locked body { overflow: hidden; }
 .folders button:hover .fpaper, .folders button:focus-visible .fpaper { transform: translateY(-7%); }
 .folders button:hover .fopen .folder-svg, .folders button:focus-visible .fopen .folder-svg { filter: brightness(.74); }
 /* the open folder: creases down the fold, like a card file folder laid flat */
-.dossier::before { display: none; }
+.dossier::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 16px; transform: translateX(-50%); color: var(--fct, #fff); background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 5px); opacity: .3; pointer-events: none; }
 .lid { position: absolute; inset: 0; z-index: 6; background: var(--fc, var(--line)); color: var(--fct, #fff); transform-origin: 50% 100%; pointer-events: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3); padding: 9% 6%; font-size: clamp(20px, 2.6vw, 44px); line-height: 1.15; animation: lid-open .75s .42s cubic-bezier(.5, 0, .3, 1) both; }
 .lid i { position: absolute; right: 4%; top: 6%; width: 42%; height: 5%; background: #fff; }
 @keyframes lid-open { from { transform: perspective(1800px) rotateX(0deg); opacity: 1; } 80% { opacity: 1; } to { transform: perspective(1800px) rotateX(-90deg); opacity: 0; } }
@@ -1187,4 +1187,27 @@ html.locked .nav, html.locked .nametube, html.locked .inkpour, html.locked .soun
 @media (max-width: 760px) {
   .overlay .chev { min-width: 44px; min-height: 64px; display: grid; place-items: center; } /* a bigger place to press */
   .overlay .x { min-width: 40px; min-height: 40px; }
+}
+/* version 69: upright pictures on the record stand. The sleeve is allowed more height so it is not shrunk to
+   a sliver, and the disc is sized from the sleeve's width rather than its height, so it stays in proportion. */
+.vnow.tall .vdisc { top: 50%; bottom: auto; width: 74%; height: auto; transform: translateY(-50%); }
+.vnow.tall .vdisc.on { transform: translate(46%, -50%); }
+@media (min-width: 761px) {
+  .vnow.tall { max-width: calc(min(74vh, 720px) * var(--r, .75) / .83); }
+}
+@media (max-width: 760px) {
+  .vnow.tall { max-width: calc(68vh * var(--r, .75) / .81); margin: 0 auto; } /* on a phone a very tall one is kept within the screen */
+}/* the arrows ride on the sleeve now; and for an upright picture the gap kept for the disc is worked out from the
+   stand's own size (a plain percentage is taken from the whole column, which left the sleeve too narrow) */
+.vslide.next { right: 8px; }
+@media (max-width: 760px) { .vslide.next { right: 8px; } }
+@media (min-width: 761px) { .vnow.tall { padding-right: calc(min(74vh, 720px) * var(--r, .75) * .205); } }
+@media (max-width: 760px) { .vnow.tall { padding-right: calc(68vh * var(--r, .75) * .235); } }/* version 70: a tall picture (9:16 and the like) is given nearly the whole screen height, so it does not shrink
+   when the record turns from a wide picture to a tall one */
+@media (min-width: 761px) {
+  .vnow.tall { max-width: calc(min(86vh, 900px) * var(--r, .75) / .83); padding-right: calc(min(86vh, 900px) * var(--r, .75) * .205); }
+}
+@media (max-width: 760px) {
+  .vnow.tall { max-width: calc(76vh * var(--r, .75) / .86); padding-right: calc(76vh * var(--r, .75) * .163); }
+  .vnow.tall .vslide.next { right: 8px; }
 }
